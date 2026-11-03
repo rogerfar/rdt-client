@@ -117,7 +117,7 @@ public class TorBoxSlotRotationTest
     [Fact]
     public void SelectRotateOut_NoProgressWithinGrace_Keeps()
     {
-        Assert.Null(TorBoxSlotRotation.SelectRotateOut([Active(9)], Settings(), Now));
+        Assert.Null(TorBoxSlotRotation.SelectRotateOut([Active(9)], Settings(), DateTimeOffset.MinValue, Now));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class TorBoxSlotRotationTest
     {
         var torrent = Active(11);
 
-        Assert.Same(torrent, TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), Now));
+        Assert.Same(torrent, TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), DateTimeOffset.MinValue, Now));
     }
 
     [Fact]
@@ -133,13 +133,13 @@ public class TorBoxSlotRotationTest
     {
         var torrent = Active(11, 60);
 
-        Assert.Same(torrent, TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), Now));
+        Assert.Same(torrent, TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), DateTimeOffset.MinValue, Now));
     }
 
     [Fact]
     public void SelectRotateOut_StalledWithinStallPeriod_Keeps()
     {
-        Assert.Null(TorBoxSlotRotation.SelectRotateOut([Active(60, 19)], Settings(), Now));
+        Assert.Null(TorBoxSlotRotation.SelectRotateOut([Active(60, 19)], Settings(), DateTimeOffset.MinValue, Now));
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public class TorBoxSlotRotationTest
     {
         var torrent = Active(60, 21);
 
-        Assert.Same(torrent, TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), Now));
+        Assert.Same(torrent, TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), DateTimeOffset.MinValue, Now));
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public class TorBoxSlotRotationTest
         var torrent = Active(200, 150);
         torrent.FastSeenAt = Now.AddMinutes(-190);
 
-        Assert.Null(TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), Now));
+        Assert.Null(TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), DateTimeOffset.MinValue, Now));
     }
 
     [Fact]
@@ -166,8 +166,19 @@ public class TorBoxSlotRotationTest
         var stalledShort = Active(120, 30);
         var neverProgressed = Active(11);
 
-        Assert.Same(neverProgressed, TorBoxSlotRotation.SelectRotateOut([stalledShort, stalledLong, neverProgressed], Settings(), Now));
-        Assert.Same(stalledLong, TorBoxSlotRotation.SelectRotateOut([stalledShort, stalledLong], Settings(), Now));
+        Assert.Same(neverProgressed, TorBoxSlotRotation.SelectRotateOut([stalledShort, stalledLong, neverProgressed], Settings(), DateTimeOffset.MinValue, Now));
+        Assert.Same(stalledLong, TorBoxSlotRotation.SelectRotateOut([stalledShort, stalledLong], Settings(), DateTimeOffset.MinValue, Now));
+    }
+
+    [Fact]
+    public void SelectRotateOut_ObservedOnlySinceRecently_CountsIdleFromThen()
+    {
+        var neverProgressed = Active(120);
+        var stalled = Active(120, 90);
+
+        Assert.Null(TorBoxSlotRotation.SelectRotateOut([neverProgressed, stalled], Settings(), Now.AddMinutes(-5), Now));
+        Assert.Same(neverProgressed, TorBoxSlotRotation.SelectRotateOut([neverProgressed, stalled], Settings(), Now.AddMinutes(-11), Now));
+        Assert.Same(stalled, TorBoxSlotRotation.SelectRotateOut([stalled], Settings(), Now.AddMinutes(-21), Now));
     }
 
     [Fact]
@@ -176,7 +187,7 @@ public class TorBoxSlotRotationTest
         var torrent = Active(60);
         torrent.RdHost = "True";
 
-        Assert.Null(TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), Now));
+        Assert.Null(TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), DateTimeOffset.MinValue, Now));
     }
 
     [Fact]

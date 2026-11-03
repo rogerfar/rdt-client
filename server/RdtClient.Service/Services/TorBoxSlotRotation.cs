@@ -77,9 +77,10 @@ public static class TorBoxSlotRotation
 
     /// <summary>
     ///     Picks the torrent to move out of its slot: one that never made progress in its slot before one that stalled, and the
-    ///     longest stalled first. Torrents that reached the exempt speed keep their slot.
+    ///     longest stalled first. Torrents that reached the exempt speed keep their slot. Progress before observingSince was not
+    ///     seen, so no torrent is idle for longer than since then.
     /// </summary>
-    public static Torrent? SelectRotateOut(IEnumerable<Torrent> torrents, DbSettingsProvider settings, DateTimeOffset now)
+    public static Torrent? SelectRotateOut(IEnumerable<Torrent> torrents, DbSettingsProvider settings, DateTimeOffset observingSince, DateTimeOffset now)
     {
         var grace = TimeSpan.FromMinutes(settings.TorBoxRotationGraceMinutes);
         var stall = TimeSpan.FromMinutes(settings.TorBoxRotationStallMinutes);
@@ -90,6 +91,11 @@ public static class TorBoxSlotRotation
                            var slotStart = GetSlotStart(m);
                            var progressed = m.LastProgressAt >= slotStart;
                            var idleSince = progressed ? m.LastProgressAt!.Value : slotStart;
+
+                           if (idleSince < observingSince)
+                           {
+                               idleSince = observingSince;
+                           }
 
                            return (Torrent: m, Progressed: progressed, IdleSince: idleSince, Eligible: now - idleSince >= (progressed ? stall : grace));
                        })

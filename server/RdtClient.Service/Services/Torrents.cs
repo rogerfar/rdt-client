@@ -55,6 +55,8 @@ public class Torrents(
         ReferenceHandler = ReferenceHandler.IgnoreCycles
     };
 
+    private static DateTimeOffset? _rotationObservingSince;
+
     private IDebridClient DebridClient
     {
         get
@@ -1163,6 +1165,8 @@ public class Torrents(
     /// </summary>
     private async Task RotateTorBoxSlots(IList<Torrent> torrents)
     {
+        _rotationObservingSince ??= DateTimeOffset.UtcNow;
+
         var waiting = TorBoxSlotRotation.OrderWaiting(torrents);
 
         if (waiting.Count == 0)
@@ -1190,7 +1194,7 @@ public class Torrents(
         }
 
         var now = DateTimeOffset.UtcNow;
-        var rotateOut = TorBoxSlotRotation.SelectRotateOut(torrents, settings.Current.Provider, now);
+        var rotateOut = TorBoxSlotRotation.SelectRotateOut(torrents, settings.Current.Provider, _rotationObservingSince.Value, now);
 
         if (rotateOut == null)
         {
