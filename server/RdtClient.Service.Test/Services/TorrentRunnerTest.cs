@@ -80,81 +80,65 @@ public class TorrentRunnerTest
     }
 
     [Fact]
-    public void GetLifetimeStart_NonTorBox_IsAdded()
+    public void GetLifetimeElapsed_NonTorBox_IsSinceAdded()
     {
-        var added = DateTimeOffset.UtcNow.AddHours(-5);
+        var now = DateTimeOffset.UtcNow;
+        var torrent = new Torrent { Added = now.AddHours(-5), RdAdded = now.AddHours(-3), RdStatusRaw = "queued", Type = DownloadType.Torrent };
 
-        var torrent = new Torrent
-        {
-            Added = added,
-            RdAdded = added.AddHours(2),
-            RdStatusRaw = "queued",
-            Type = DownloadType.Torrent
-        };
-
-        Assert.Equal(added, TorrentRunner.GetLifetimeStart(torrent, Provider.RealDebrid));
+        Assert.Equal(TimeSpan.FromHours(5), TorrentRunner.GetLifetimeElapsed(torrent, Provider.RealDebrid, now));
     }
 
     [Fact]
-    public void GetLifetimeStart_TorBoxQueued_HasNotStarted()
+    public void GetLifetimeElapsed_TorBoxQueued_HasNotStarted()
     {
-        var torrent = new Torrent
-        {
-            Added = DateTimeOffset.UtcNow.AddHours(-5),
-            RdAdded = DateTimeOffset.UtcNow.AddHours(-5),
-            RdStatusRaw = "queued",
-            Type = DownloadType.Torrent
-        };
+        var now = DateTimeOffset.UtcNow;
+        var torrent = new Torrent { Added = now.AddHours(-5), RdAdded = now.AddHours(-5), RdStatusRaw = "queued", Type = DownloadType.Torrent };
 
-        Assert.Null(TorrentRunner.GetLifetimeStart(torrent, Provider.TorBox));
+        Assert.Equal(TimeSpan.Zero, TorrentRunner.GetLifetimeElapsed(torrent, Provider.TorBox, now));
     }
 
     [Fact]
-    public void GetLifetimeStart_TorBoxStartedAfterQueueing_IsProviderCreated()
+    public void GetLifetimeElapsed_TorBoxStartedAfterQueueing_IsSinceProviderCreated()
     {
-        var added = DateTimeOffset.UtcNow.AddHours(-5);
-        var started = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var now = DateTimeOffset.UtcNow;
+        var torrent = new Torrent { Added = now.AddHours(-5), RdAdded = now.AddMinutes(-10), RdStatusRaw = "downloading", Type = DownloadType.Torrent };
 
-        var torrent = new Torrent
-        {
-            Added = added,
-            RdAdded = started,
-            RdStatusRaw = "downloading",
-            Type = DownloadType.Torrent
-        };
-
-        Assert.Equal(started, TorrentRunner.GetLifetimeStart(torrent, Provider.TorBox));
+        Assert.Equal(TimeSpan.FromMinutes(10), TorrentRunner.GetLifetimeElapsed(torrent, Provider.TorBox, now));
     }
 
     [Fact]
-    public void GetLifetimeStart_TorBoxProviderCreatedBeforeAdded_IsAdded()
+    public void GetLifetimeElapsed_TorBoxProviderCreatedBeforeAdded_IsSinceAdded()
     {
-        var added = DateTimeOffset.UtcNow.AddHours(-1);
+        var now = DateTimeOffset.UtcNow;
+        var torrent = new Torrent { Added = now.AddHours(-1), RdAdded = now.AddDays(-3), RdStatusRaw = "downloading", Type = DownloadType.Torrent };
 
-        var torrent = new Torrent
-        {
-            Added = added,
-            RdAdded = added.AddDays(-3),
-            RdStatusRaw = "downloading",
-            Type = DownloadType.Torrent
-        };
-
-        Assert.Equal(added, TorrentRunner.GetLifetimeStart(torrent, Provider.TorBox));
+        Assert.Equal(TimeSpan.FromHours(1), TorrentRunner.GetLifetimeElapsed(torrent, Provider.TorBox, now));
     }
 
     [Fact]
-    public void GetLifetimeStart_TorBoxUsenet_IsAdded()
+    public void GetLifetimeElapsed_TorBoxRotated_AddsEarlierSlotTime()
     {
-        var added = DateTimeOffset.UtcNow.AddHours(-5);
+        var now = DateTimeOffset.UtcNow;
+        var torrent = new Torrent { Added = now.AddHours(-9), RdAdded = now.AddMinutes(-15), RdStatusRaw = "downloading", Type = DownloadType.Torrent, SlotSeconds = 1800 };
 
-        var torrent = new Torrent
-        {
-            Added = added,
-            RdAdded = added.AddHours(2),
-            RdStatusRaw = "queued",
-            Type = DownloadType.Nzb
-        };
+        Assert.Equal(TimeSpan.FromMinutes(45), TorrentRunner.GetLifetimeElapsed(torrent, Provider.TorBox, now));
+    }
 
-        Assert.Equal(added, TorrentRunner.GetLifetimeStart(torrent, Provider.TorBox));
+    [Fact]
+    public void GetLifetimeElapsed_TorBoxRotatedAndQueued_IsEarlierSlotTime()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var torrent = new Torrent { Added = now.AddHours(-9), RdAdded = now.AddMinutes(-15), RdStatusRaw = "queued", Type = DownloadType.Torrent, SlotSeconds = 1800 };
+
+        Assert.Equal(TimeSpan.FromMinutes(30), TorrentRunner.GetLifetimeElapsed(torrent, Provider.TorBox, now));
+    }
+
+    [Fact]
+    public void GetLifetimeElapsed_TorBoxUsenet_IsSinceAdded()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var torrent = new Torrent { Added = now.AddHours(-5), RdAdded = now.AddHours(-3), RdStatusRaw = "queued", Type = DownloadType.Nzb };
+
+        Assert.Equal(TimeSpan.FromHours(5), TorrentRunner.GetLifetimeElapsed(torrent, Provider.TorBox, now));
     }
 }

@@ -276,6 +276,22 @@ For HIGHWAY, log in to your HIGHWAY Center and create a token under ""Sitzungen"
     [Description("Torbox only. When selected, rdt-client will try to download the entire torrent as a .zip from TorBox and unpack it instead of downloading each file individually.")]
     public Boolean PreferZippedDownloads { get; set; } = false;
 
+    [DisplayName("Rotate active slots")]
+    [Description("Torbox only. When torrents are waiting in the TorBox queue, a torrent that stops making progress is deleted and re-added to the end of the queue so a waiting torrent can use its slot. Waiting torrents start in order of least time spent in a slot. A torrent's lifetime counts only the time it spends in a slot. Partial progress is lost when a torrent is rotated out.")]
+    public Boolean TorBoxSlotRotation { get; set; } = false;
+
+    [DisplayName("Rotation grace period (minutes)")]
+    [Description("Torbox only. A torrent that has made no progress since it got a slot is rotated out after this many minutes.")]
+    public Int32 TorBoxRotationGraceMinutes { get; set; } = 10;
+
+    [DisplayName("Rotation stall period (minutes)")]
+    [Description("Torbox only. A torrent that made progress and then stopped is rotated out after this many minutes without progress.")]
+    public Int32 TorBoxRotationStallMinutes { get; set; } = 20;
+
+    [DisplayName("Rotation exempt speed (KB/s)")]
+    [Description("Torbox only. A torrent that reaches this download speed keeps its slot until it finishes or its lifetime ends. 0 disables the exemption.")]
+    public Int32 TorBoxRotationExemptSpeed { get; set; } = 1024;
+
     [DisplayName("Auto Import Defaults")]
     public DbSettingsDefaultsWithCategory Default { get; set; } = new();
 }

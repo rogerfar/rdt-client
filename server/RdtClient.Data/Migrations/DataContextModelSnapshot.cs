@@ -339,6 +339,9 @@ namespace RdtClient.Data.Migrations
                     b.Property<string>("ExcludeRegex")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset?>("FastSeenAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("FilesSelected")
                         .HasColumnType("TEXT");
 
@@ -360,6 +363,9 @@ namespace RdtClient.Data.Migrations
 
                     b.Property<bool>("IsFile")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("LastProgressAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Lifetime")
                         .HasColumnType("INTEGER");
@@ -416,6 +422,12 @@ namespace RdtClient.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<int>("RetryCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Rotations")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("SlotSeconds")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("TorrentRetryAttempts")

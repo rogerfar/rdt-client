@@ -160,6 +160,10 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
         dbTorrent.RdSeeders = torrent.RdSeeders;
         dbTorrent.RdFiles = torrent.RdFiles;
         dbTorrent.ClientKind = torrent.ClientKind;
+        dbTorrent.SlotSeconds = torrent.SlotSeconds;
+        dbTorrent.FastSeenAt = torrent.FastSeenAt;
+        dbTorrent.LastProgressAt = torrent.LastProgressAt;
+        dbTorrent.Rotations = torrent.Rotations;
 
         await dataContext.SaveChangesAsync();
     }

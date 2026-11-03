@@ -331,9 +331,9 @@ public class TorBoxDebridClient(
                     _ => LogUnmappedStatus(rdTorrent.Status, torrent)
                 };
 
-                if (rdTorrent.Status == "queued" && torrent.Type == DownloadType.Torrent)
+                if (rdTorrent.Status == "queued" && torrent.Type == DownloadType.Torrent && !settings.Current.Provider.TorBoxSlotRotation)
                 {
-                    await TryStartQueued(rdTorrent.Id, torrent);
+                    await StartQueued(rdTorrent.Id, torrent);
                 }
             }
         }
@@ -547,11 +547,12 @@ public class TorBoxDebridClient(
     /// <summary>
     ///     TorBox does not start queued downloads by itself, so ask it to start one; it refuses while all active slots are in use.
     /// </summary>
-    private async Task TryStartQueued(String hash, Torrent torrent)
+    /// <returns>Started, Full when all active slots are in use, or Skipped when it is not known as queued or TorBox refused.</returns>
+    public async Task<QueuedStartResult> StartQueued(String hash, Torrent torrent)
     {
         if (!_queuedIds.TryGetValue(hash, out var queuedId))
         {
-            return;
+            return QueuedStartResult.Skipped;
         }
 
         try
@@ -562,15 +563,53 @@ public class TorBoxDebridClient(
             {
                 _queuedIds.Remove(hash);
                 logger.LogInformation("Started queued TorBox download {TorrentName} ({Hash})", torrent.RdName, hash);
+
+                return QueuedStartResult.Started;
             }
-            else
-            {
-                logger.LogDebug("TorBox did not start queued download {Hash}: {Error} {Detail}", hash, response.Error, response.Detail);
-            }
+
+            logger.LogDebug("TorBox did not start queued download {Hash}: {Error} {Detail}", hash, response.Error, response.Detail);
+
+            return response.Detail?.Contains("active download limit", StringComparison.OrdinalIgnoreCase) == true ? QueuedStartResult.Full : QueuedStartResult.Skipped;
         }
         catch (Exception ex)
         {
             logger.LogDebug(ex, "Could not start queued TorBox download {Hash}", hash);
+
+            return QueuedStartResult.Skipped;
+        }
+    }
+
+    /// <summary>
+    ///     Frees the active slot of a torrent by deleting it and adding it again at the end of the TorBox queue. TorBox does not
+    ///     keep the partial download.
+    /// </summary>
+    /// <returns>The id the queued download is tracked by.</returns>
+    public async Task<String> Requeue(Torrent torrent, String payloadContent)
+    {
+        if (!Int32.TryParse(torrent.RdId, out var torrentId))
+        {
+            throw new InvalidOperationException($"Torrent {torrent.Hash} is not an active TorBox download");
+        }
+
+        await HandleErrors(() => GetClient().Torrents.ControlByIdAsync(torrentId, "delete"));
+
+        var hash = torrent.Hash.ToLowerInvariant();
+
+        try
+        {
+            var user = await GetClient().User.GetAsync(true);
+            var seed = user.Data?.Settings?.SeedTorrents ?? 3;
+            var allowZip = Settings.Get.Provider.PreferZippedDownloads;
+
+            var result = await HandleErrors(() => torrent.IsFile
+                                                ? GetClient(DiConfig.TORBOX_CLIENT_SLOW).Torrents.AddFileAsync(Convert.FromBase64String(payloadContent), seed, allowZip: allowZip, as_queued: true)
+                                                : GetClient(DiConfig.TORBOX_CLIENT_SLOW).Torrents.AddMagnetAsync(payloadContent, seed, allowZip: allowZip, as_queued: true));
+
+            return GetAddedTorrentId(result.Data) ?? hash;
+        }
+        catch (TorBoxException ex) when (IsAlreadyQueued(ex))
+        {
+            return hash;
         }
     }
 
@@ -839,4 +878,11 @@ public class TorBoxDebridClient(
 
         logger.LogDebug(message);
     }
+}
+
+public enum QueuedStartResult
+{
+    Started,
+    Full,
+    Skipped
 }
