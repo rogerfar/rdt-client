@@ -1134,7 +1134,8 @@ public class Torrents(
                     && settings.Current.Provider.AutoDelete
                     && torrent.RdStatus != TorrentStatus.Queued
                     && torrent.RdStatus != TorrentStatus.Finished
-                    && !IsAwaitingTorBoxListing(torrent))
+                    && !IsAwaitingTorBoxListing(torrent)
+                    && !IsReleasedTorBoxSlot(torrent))
                 {
                     await Delete(torrent.TorrentId, true, false, true);
                 }
@@ -1152,6 +1153,14 @@ public class Torrents(
     }
 
     /// <summary>
+    ///     Slot rotation deletes failed torrents from TorBox; the torrent keeps its error until DeleteOnError removes it.
+    /// </summary>
+    private Boolean IsReleasedTorBoxSlot(Torrent torrent)
+    {
+        return settings.Current.Provider is { Provider: Provider.TorBox, TorBoxSlotRotation: true } && torrent is { Completed: not null, Error: not null };
+    }
+
+    /// <summary>
     ///     TorBox's lists can still show the download a torrent was rotated out of; it was created before the torrent was queued again.
     /// </summary>
     private static Boolean IsRotatedOutCopy(Torrent torrent, DebridClientTorrent rdTorrent)
@@ -1166,6 +1175,24 @@ public class Torrents(
     private async Task RotateTorBoxSlots(IList<Torrent> torrents)
     {
         _rotationObservingSince ??= DateTimeOffset.UtcNow;
+
+        foreach (var failed in torrents.Where(TorBoxSlotRotation.IsFailedInSlot))
+        {
+            try
+            {
+                await torBoxDebridClient.Delete(failed);
+
+                logger.LogInformation("Deleted failed torrent {TorrentName} ({Hash}) from TorBox to free its slot: {Error}", failed.RdName, failed.Hash, failed.Error);
+
+                failed.RdStatusRaw = "deleted";
+
+                await torrentData.UpdateRdData(failed);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not delete failed torrent {TorrentName} ({Hash}) from TorBox", failed.RdName, failed.Hash);
+            }
+        }
 
         var waiting = TorBoxSlotRotation.OrderWaiting(torrents);
 

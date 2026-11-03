@@ -16,7 +16,8 @@ public class TorBoxSlotRotationTest
             TorBoxSlotRotation = true,
             TorBoxRotationGraceMinutes = 10,
             TorBoxRotationStallMinutes = 20,
-            TorBoxRotationExemptSpeed = 1024
+            TorBoxRotationExemptSpeed = 1024,
+            TorBoxRotationExemptProgress = 80
         };
     }
 
@@ -179,6 +180,79 @@ public class TorBoxSlotRotationTest
         Assert.Null(TorBoxSlotRotation.SelectRotateOut([neverProgressed, stalled], Settings(), Now.AddMinutes(-5), Now));
         Assert.Same(neverProgressed, TorBoxSlotRotation.SelectRotateOut([neverProgressed, stalled], Settings(), Now.AddMinutes(-11), Now));
         Assert.Same(stalled, TorBoxSlotRotation.SelectRotateOut([stalled], Settings(), Now.AddMinutes(-21), Now));
+    }
+
+    [Fact]
+    public void SelectRotateOut_ReachedExemptProgress_Keeps()
+    {
+        var torrent = Active(200, 150);
+        torrent.RdProgress = 99;
+
+        Assert.Null(TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), DateTimeOffset.MinValue, Now));
+    }
+
+    [Fact]
+    public void SelectRotateOut_BelowExemptProgress_Rotates()
+    {
+        var torrent = Active(200, 150);
+        torrent.RdProgress = 79;
+
+        Assert.Same(torrent, TorBoxSlotRotation.SelectRotateOut([torrent], Settings(), DateTimeOffset.MinValue, Now));
+    }
+
+    [Fact]
+    public void SelectRotateOut_ExemptProgressDisabled_Rotates()
+    {
+        var torrent = Active(200, 150);
+        torrent.RdProgress = 99;
+        var settings = Settings();
+        settings.TorBoxRotationExemptProgress = 0;
+
+        Assert.Same(torrent, TorBoxSlotRotation.SelectRotateOut([torrent], settings, DateTimeOffset.MinValue, Now));
+    }
+
+    [Fact]
+    public void IsFailedInSlot_LifetimeEndedWhileDownloading_IsTrue()
+    {
+        var torrent = Active(300);
+        torrent.Completed = Now;
+        torrent.Error = "Torrent lifetime of 240 minutes reached";
+
+        Assert.True(TorBoxSlotRotation.IsFailedInSlot(torrent));
+        Assert.False(TorBoxSlotRotation.IsInSlot(torrent));
+    }
+
+    [Fact]
+    public void IsFailedInSlot_FinishedOnProvider_IsFalse()
+    {
+        var torrent = Active(300);
+        torrent.Completed = Now;
+        torrent.Error = "Download failed";
+        torrent.RdHost = "True";
+
+        Assert.False(TorBoxSlotRotation.IsFailedInSlot(torrent));
+    }
+
+    [Fact]
+    public void IsFailedInSlot_AlreadyDeletedOrQueued_IsFalse()
+    {
+        var deleted = Active(300);
+        deleted.Completed = Now;
+        deleted.Error = "Torrent lifetime of 240 minutes reached";
+        deleted.RdStatusRaw = "deleted";
+
+        var queued = Waiting(0, 5);
+        queued.Completed = Now;
+        queued.Error = "Torrent lifetime of 240 minutes reached";
+
+        Assert.False(TorBoxSlotRotation.IsFailedInSlot(deleted));
+        Assert.False(TorBoxSlotRotation.IsFailedInSlot(queued));
+    }
+
+    [Fact]
+    public void IsFailedInSlot_NotFailed_IsFalse()
+    {
+        Assert.False(TorBoxSlotRotation.IsFailedInSlot(Active(300)));
     }
 
     [Fact]

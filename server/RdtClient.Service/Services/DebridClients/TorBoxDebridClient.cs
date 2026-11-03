@@ -591,9 +591,21 @@ public class TorBoxDebridClient(
             throw new InvalidOperationException($"Torrent {torrent.Hash} is not an active TorBox download");
         }
 
-        await HandleErrors(() => GetClient().Torrents.ControlByIdAsync(torrentId, "delete"));
-
         var hash = torrent.Hash.ToLowerInvariant();
+
+        try
+        {
+            await HandleErrors(() => GetClient().Torrents.ControlByIdAsync(torrentId, "delete"));
+        }
+        catch (TorBoxException ex)
+        {
+            if (!IsNotFound(ex) && await IsListed(hash))
+            {
+                throw;
+            }
+
+            logger.LogDebug("TorBox delete of {Hash} returned {Error}, but the download is gone", hash, ex.Error);
+        }
 
         try
         {
@@ -756,6 +768,26 @@ public class TorBoxDebridClient(
     {
         return exception.Error.Equals("DIFF_ISSUE", StringComparison.OrdinalIgnoreCase)
                && exception.ErrorDetail?.Contains("already queued", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private static Boolean IsNotFound(TorBoxException exception)
+    {
+        return exception.Error.Equals("ITEM_NOT_FOUND", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     TorBox can report an error for a delete that it carried out, so look the download up again.
+    /// </summary>
+    protected virtual async Task<Boolean> IsListed(String hash)
+    {
+        try
+        {
+            return await GetClient().Torrents.GetHashInfoAsync(hash, true) != null;
+        }
+        catch (TorBoxException ex) when (IsNotFound(ex))
+        {
+            return false;
+        }
     }
 
     private static Boolean IsRateLimit(TorBoxException exception)

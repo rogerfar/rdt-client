@@ -277,7 +277,7 @@ For HIGHWAY, log in to your HIGHWAY Center and create a token under ""Sitzungen"
     public Boolean PreferZippedDownloads { get; set; } = false;
 
     [DisplayName("Rotate active slots")]
-    [Description("Torbox only. When torrents are waiting in the TorBox queue, a torrent that stops making progress is deleted and re-added to the end of the queue so a waiting torrent can use its slot. Waiting torrents start in order of least time spent in a slot. A torrent's lifetime counts only the time it spends in a slot. Partial progress is lost when a torrent is rotated out.")]
+    [Description("Torbox only. When torrents are waiting in the TorBox queue, a torrent that stops making progress is deleted and re-added to the end of the queue so a waiting torrent can use its slot. Waiting torrents start in order of least time spent in a slot. A torrent's lifetime counts only the time it spends in a slot. Partial progress is lost when a torrent is rotated out. Torrents that fail while downloading, for example when their lifetime ends, are deleted from TorBox straight away.")]
     public Boolean TorBoxSlotRotation { get; set; } = false;
 
     [DisplayName("Rotation grace period (minutes)")]
@@ -291,6 +291,10 @@ For HIGHWAY, log in to your HIGHWAY Center and create a token under ""Sitzungen"
     [DisplayName("Rotation exempt speed (KB/s)")]
     [Description("Torbox only. A torrent that reaches this download speed keeps its slot until it finishes or its lifetime ends. 0 disables the exemption.")]
     public Int32 TorBoxRotationExemptSpeed { get; set; } = 1024;
+
+    [DisplayName("Rotation exempt progress (%)")]
+    [Description("Torbox only. A torrent that has downloaded at least this percentage keeps its slot until it finishes or its lifetime ends. 0 disables the exemption.")]
+    public Int32 TorBoxRotationExemptProgress { get; set; } = 80;
 
     [DisplayName("Auto Import Defaults")]
     public DbSettingsDefaultsWithCategory Default { get; set; } = new();

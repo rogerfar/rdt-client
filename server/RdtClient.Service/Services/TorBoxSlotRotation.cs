@@ -24,6 +24,20 @@ public static class TorBoxSlotRotation
     }
 
     /// <summary>
+    ///     A torrent that failed in RDT-Client, for example because its lifetime ended, while TorBox was still downloading it.
+    /// </summary>
+    public static Boolean IsFailedInSlot(Torrent torrent)
+    {
+        return torrent is { Type: DownloadType.Torrent, RdStatus: TorrentStatus.Processing or TorrentStatus.Downloading }
+               && torrent.Completed != null
+               && torrent.Error != null
+               && Int32.TryParse(torrent.RdId, out _)
+               && torrent.RdStatusRaw is not ("queued" or "deleted")
+               && torrent.RdHost != "True"
+               && torrent.Downloads.Count == 0;
+    }
+
+    /// <summary>
     ///     TorBox gives a download a new creation time when it leaves the queue, so the current slot started then, or when the
     ///     torrent was added if TorBox already had it.
     /// </summary>
@@ -77,7 +91,7 @@ public static class TorBoxSlotRotation
 
     /// <summary>
     ///     Picks the torrent to move out of its slot: one that never made progress in its slot before one that stalled, and the
-    ///     longest stalled first. Torrents that reached the exempt speed keep their slot. Progress before observingSince was not
+    ///     longest stalled first. Torrents that reached the exempt speed or exempt progress keep their slot. Progress before observingSince was not
     ///     seen, so no torrent is idle for longer than since then.
     /// </summary>
     public static Torrent? SelectRotateOut(IEnumerable<Torrent> torrents, DbSettingsProvider settings, DateTimeOffset observingSince, DateTimeOffset now)
@@ -85,7 +99,9 @@ public static class TorBoxSlotRotation
         var grace = TimeSpan.FromMinutes(settings.TorBoxRotationGraceMinutes);
         var stall = TimeSpan.FromMinutes(settings.TorBoxRotationStallMinutes);
 
-        return torrents.Where(m => IsInSlot(m) && m.FastSeenAt == null)
+        return torrents.Where(m => IsInSlot(m)
+                                   && m.FastSeenAt == null
+                                   && !(settings.TorBoxRotationExemptProgress > 0 && m.RdProgress >= settings.TorBoxRotationExemptProgress))
                        .Select(m =>
                        {
                            var slotStart = GetSlotStart(m);
