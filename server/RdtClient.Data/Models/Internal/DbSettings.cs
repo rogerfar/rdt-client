@@ -108,6 +108,14 @@ public class DbSettingsDownloadClient
     [Description("Path where files are downloaded to on your host (i.e. D:\\Downloads). This path is used for *arr to find your downloads.")]
     public String MappedPath { get; set; } = @"C:\Downloads";
 
+    [DisplayName("Create subfolder for single-file downloads")]
+    [Description("When disabled, new single-file, non-archive torrents downloaded with Bezzad or Aria2c are saved directly in the category folder. Existing jobs, multi-file torrents, archives and other downloaders keep their layout. Filename collisions receive a unique suffix.")]
+    public Boolean CreateSubfolderForSingleFile { get; set; } = true;
+
+    [DisplayName("Strip indexer prefix from local paths")]
+    [Description("Remove the leading www.UIndex.org - prefix from local file and folder names for new non-archive torrents downloaded with Bezzad or Aria2c. Provider names and metadata are preserved. Existing jobs keep their layout.")]
+    public Boolean StripIndexerPrefix { get; set; } = false;
+
     [DisplayName("Download speed (in MB/s) (only used for the Bezzad Downloader)")]
     [Description("Maximum download speed in MB/s, applied per concurrent download (not a global limit). The effective total ceiling is this value multiplied by the 'Maximum parallel downloads' setting. For example, 40 with 2 parallel downloads is roughly 80 MB/s total, and 40 with 4 parallel downloads is roughly 160 MB/s total, so overall throughput can appear to exceed the value set here. When set to 0 unlimited speed is used.")]
     public Int32 MaxSpeed { get; set; } = 0;

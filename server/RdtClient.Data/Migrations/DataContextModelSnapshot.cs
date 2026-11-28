@@ -349,6 +349,12 @@ namespace RdtClient.Data.Migrations
                     b.Property<int>("Lifetime")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("LocalPathOptions")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LocalPathPlan")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("Priority")
                         .HasColumnType("INTEGER");
 

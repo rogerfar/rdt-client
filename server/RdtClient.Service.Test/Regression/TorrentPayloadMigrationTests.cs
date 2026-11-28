@@ -39,7 +39,8 @@ public class TorrentPayloadMigrationTests : IAsyncLifetime
 
         Assert.True(migrations.Count >= 2);
 
-        var previousMigration = migrations[^2];
+        const String previousMigration = "20260423031719_Downloads_Add_TorrentIdPath_Unique";
+        Assert.Contains(previousMigration, migrations);
         var migrator = migrationContext.GetService<IMigrator>();
 
         await migrator.MigrateAsync(previousMigration);

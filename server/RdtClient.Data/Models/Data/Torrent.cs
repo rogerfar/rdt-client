@@ -29,6 +29,10 @@ public class Torrent
     public String? DownloadManualFiles { get; set; }
     public DownloadClient DownloadClient { get; set; }
 
+    // Snapshotted for new jobs only. Zero/null preserve the legacy layout.
+    public Int32 LocalPathOptions { get; set; }
+    public String? LocalPathPlan { get; set; }
+
     public DateTimeOffset Added { get; set; }
     public DateTimeOffset? FilesSelected { get; set; }
     public DateTimeOffset? Completed { get; set; }

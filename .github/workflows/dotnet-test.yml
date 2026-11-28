@@ -22,3 +22,17 @@ jobs:
         run: dotnet build --no-restore server
       - name: Test
         run: dotnet test --no-build --verbosity normal server
+
+  windows-local-paths:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Test Windows local download paths
+        run: >-
+          dotnet test server/RdtClient.Service.Test/RdtClient.Service.Test.csproj
+          --verbosity normal
+          --filter "FullyQualifiedName~LocalPathHelperTest|FullyQualifiedName~ManagedLocalPathsIntegrationTests|FullyQualifiedName~LocalPathPlanDataTests|FullyQualifiedName~Aria2cDownloaderTest"

@@ -13,10 +13,12 @@ public class Aria2cDownloader : IDownloader
     private readonly ILogger _logger;
     private readonly String _remotePath;
     private readonly String _uri;
+    private readonly Boolean _managedPath;
 
     private String? _gid;
 
-    public Aria2cDownloader(String? gid, String uri, String filePath, String downloadPath, String? category)
+    public Aria2cDownloader(String? gid, String uri, String filePath, String downloadPath, String? category, String? assignedRemotePath = null,
+                           HttpClient? httpClient = null)
     {
         _logger = Log.ForContext<Aria2cDownloader>();
         _logger.Debug($"Instantiated new Aria2c Downloader for URI {uri} to filePath {filePath} and downloadPath {downloadPath} and GID {gid}");
@@ -25,7 +27,12 @@ public class Aria2cDownloader : IDownloader
         _uri = uri;
         _filePath = filePath;
 
-        if (!String.IsNullOrWhiteSpace(Settings.Get.DownloadClient.Aria2cDownloadPath))
+        _managedPath = assignedRemotePath != null;
+        if (assignedRemotePath != null)
+        {
+            _remotePath = assignedRemotePath.Replace('\\', '/');
+        }
+        else if (!String.IsNullOrWhiteSpace(Settings.Get.DownloadClient.Aria2cDownloadPath))
         {
             _remotePath = Path.Combine(Settings.Get.DownloadClient.Aria2cDownloadPath, downloadPath).Replace('\\', '/');
 
@@ -39,7 +46,7 @@ public class Aria2cDownloader : IDownloader
             _remotePath = _filePath;
         }
 
-        var httpClient = new HttpClient
+        httpClient ??= new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(10)
         };
@@ -87,18 +94,19 @@ public class Aria2cDownloader : IDownloader
                     }
                 }
 
-                _gid ??= await _aria2NetClient.AddUriAsync([
-                                                               _uri
-                                                           ],
-                                                           new Dictionary<String, Object>
-                                                           {
-                                                               {
-                                                                   "dir", path.Replace('\\', '/')
-                                                               },
-                                                               {
-                                                                   "out", fileName
-                                                               }
-                                                           });
+                var options = new Dictionary<String, Object>
+                {
+                    {"dir", path.Replace('\\', '/')},
+                    {"out", fileName}
+                };
+                if (_managedPath)
+                {
+                    // A different remote filename would invalidate ownership and *arr reporting.
+                    options["auto-file-renaming"] = "false";
+                    options["allow-overwrite"] = "false";
+                    options["continue"] = "true";
+                }
+                _gid ??= await _aria2NetClient.AddUriAsync([_uri], options);
 
                 _logger.Debug($"Added download to Aria2, received ID {_gid}");
 

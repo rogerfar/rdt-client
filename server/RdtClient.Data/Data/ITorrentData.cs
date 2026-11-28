@@ -22,6 +22,8 @@ public interface ITorrentData
     Task UpdateRdId(Torrent torrent, String rdId);
     Task UpdateHash(Torrent torrent, String hash);
     Task Update(Torrent torrent);
+    Task UpdateLocalPathPlan(Guid torrentId, String plan);
+    Task UseLegacyLocalPaths(Guid torrentId);
     Task UpdateCategory(Guid torrentId, String? category);
     Task UpdateComplete(Guid torrentId, String? error, DateTimeOffset? datetime, Boolean retry);
     Task UpdateFilesSelected(Guid torrentId, DateTimeOffset datetime);
