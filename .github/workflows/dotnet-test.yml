@@ -35,4 +35,4 @@ jobs:
         run: >-
           dotnet test server/RdtClient.Service.Test/RdtClient.Service.Test.csproj
           --verbosity normal
-          --filter "FullyQualifiedName~LocalPathHelperTest|FullyQualifiedName~ManagedLocalPathsIntegrationTests|FullyQualifiedName~LocalPathPlanDataTests|FullyQualifiedName~Aria2cDownloaderTest"
+          --filter "FullyQualifiedName~LocalPathHelperTest|FullyQualifiedName~LongLocalPathRegressionTests|FullyQualifiedName~DownloadPathSettingsValidatorTests|FullyQualifiedName~SettingsValidationTests|FullyQualifiedName~ManagedLocalPathsIntegrationTests|FullyQualifiedName~LocalPathPlanDataTests|FullyQualifiedName~Aria2cDownloaderTest"

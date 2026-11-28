@@ -55,6 +55,7 @@ export class SettingsComponent implements OnInit {
 
   public ok(): void {
     this.saving = true;
+    this.error = null;
 
     const settingsToSave = this.tabs.flatMap((m) => m.settings).filter((m) => m.type !== 'Object');
 
@@ -65,7 +66,7 @@ export class SettingsComponent implements OnInit {
         }, 1000),
       error: (err) => {
         this.saving = false;
-        this.error = err;
+        this.error = typeof err.error === 'string' ? err.error : err.message ?? 'Unable to save settings.';
       },
     });
   }

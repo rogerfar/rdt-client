@@ -19,6 +19,9 @@ public static class LocalPathHelper
     public const Int32 StripIndexerPrefix = 2;
     public const String OwnerSuffix = ".rdt-owner";
     private const String AriaSuffix = ".aria2";
+    private const Int32 NewWindowsPathLimit = 240;
+    private const Int32 PreferredDirectoryLength = 32;
+    private const Int32 HashSuffixLength = 11;
     private static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
     private static readonly Regex IndexerPrefix = new(@"^(?:www\.)?uindex\.org\s+-\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex WindowsDrive = new(@"^[A-Za-z]:[\\/]", RegexOptions.CultureInvariant);
@@ -94,6 +97,7 @@ public static class LocalPathHelper
             var localRoot = AddCategory(settings.DownloadPath, torrent.Category);
             plan = new()
             {
+                Version = 2,
                 Client = torrent.DownloadClient,
                 DownloadRoot = localRoot,
                 MappedRoot = AddCategory(String.IsNullOrWhiteSpace(settings.MappedPath) ? settings.DownloadPath : settings.MappedPath, torrent.Category),
@@ -109,16 +113,17 @@ public static class LocalPathHelper
 
                 ValidateComponent(torrent.RdName);
                 var directory = CleanComponent(strip ? IndexerPrefix.Replace(torrent.RdName, "") : torrent.RdName);
-                // Leave room for the longest known provider path, not just the first started file.
-                var longestFile = torrent.Files.Select(f => GetNestedPath(torrent, f.Path, strip)).Append(fileName).Max(p => p.Length);
-                var budget = GetRelativeBudget(plan) - longestFile - 1;
-                directory = Fit(directory, Math.Min(255, budget), torrent.TorrentId.ToString("N"), false);
+                // Allocate the wrapper and all known nested paths together. A long filename
+                // must not exhaust the wrapper budget before the filename can be shortened.
+                var knownPaths = torrent.Files.Select(f => GetNestedPath(torrent, f.Path, strip)).Append(fileName).ToArray();
+                var budget = GetDirectoryBudget(directory, GetRelativeBudget(plan), knownPaths);
+                directory = Fit(directory, budget, torrent.TorrentId.ToString("N"), false);
 
                 var candidate = directory;
                 for (var attempt = 0; DirectoryTaken(plan, candidate, others, settings, fileSystem); attempt++)
                 {
                     if (attempt >= 100) throw new IOException("Unable to reserve a unique local download directory.");
-                    candidate = Fit(AddSuffix(directory, torrent.TorrentId, attempt, false), Math.Min(255, budget), $"{torrent.TorrentId:N}-{attempt}", false);
+                    candidate = Fit(AddSuffix(directory, torrent.TorrentId, attempt, false), budget, $"{torrent.TorrentId:N}-{attempt}", false);
                 }
                 plan.Directory = candidate;
             }
@@ -131,6 +136,12 @@ public static class LocalPathHelper
         var nestedName = plan.Directory == null ? fileName : GetNestedPath(torrent, download, strip);
         var subDirectory = RelativeParent(nestedName);
         var leaf = LastComponent(nestedName);
+        if (plan.Version >= 2 && plan.Directory != null)
+        {
+            var knownPaths = torrent.Files.Select(f => GetNestedPath(torrent, f.Path, strip)).Append(nestedName).ToArray();
+            ExtendDirectoryPaths(plan, knownPaths, torrent.TorrentId, fileSystem);
+            if (subDirectory.Length > 0) subDirectory = plan.DirectoryPaths[subDirectory];
+        }
         var relativeParent = String.Join('/', new[] {plan.Directory, subDirectory}.Where(p => !String.IsNullOrEmpty(p)));
         var budgetForFile = GetRelativeBudget(plan) - (relativeParent.Length == 0 ? 0 : relativeParent.Length + 1);
         leaf = Fit(leaf, Math.Min(255 - OwnerSuffix.Length, budgetForFile), download.DownloadId.ToString("N"), true);
@@ -287,6 +298,11 @@ public static class LocalPathHelper
         var local = Join(plan.DownloadRoot, relative);
         if (new[] {local, local + OwnerSuffix, local + AriaSuffix}.Any(p => Exists(p, fs))) return true;
         var candidateLocalPaths = ReservedPaths(plan.DownloadRoot, relative).ToArray();
+        // A data/control filename cannot occupy a parent directory reserved by a later
+        // file in the same torrent. Being a child of that directory is, of course, valid.
+        if (plan.Directory != null && plan.DirectoryPaths.Values
+                .Select(p => Normalize(Join(plan.DownloadRoot, plan.Directory + "/" + p)))
+                .Any(p => candidateLocalPaths.Any(c => PathComparer.Equals(c, p) || p.StartsWith(c + "/", StringComparison.OrdinalIgnoreCase)))) return true;
         if (plan.Files.Where(p => p.Key != id).SelectMany(p => ReservedPaths(plan.DownloadRoot, p.Value.RelativePath))
                 .Any(p => candidateLocalPaths.Any(c => Overlaps(c, p)))) return true;
         foreach (var other in others.Select(GetPlan).Where(p => p != null))
@@ -335,8 +351,81 @@ public static class LocalPathHelper
     private static Int32 GetRelativeBudget(LocalPathPlan plan)
     {
         var windowsRoots = new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root}.Where(IsWindowsRoot).ToList();
-        return windowsRoots.Count == 0 ? 4095 - plan.DownloadRoot.Length - 1 - OwnerSuffix.Length
-            : windowsRoots.Min(r => 259 - r.TrimEnd('\\', '/').Length - 1 - OwnerSuffix.Length);
+        if (plan.Version == 1)
+        {
+            // Existing files and control files must remain readable at their saved paths.
+            return windowsRoots.Count == 0 ? 4095 - plan.DownloadRoot.Length - 1 - OwnerSuffix.Length
+                : windowsRoots.Min(r => 259 - r.TrimEnd('\\', '/').Length - 1 - OwnerSuffix.Length);
+        }
+        return new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root}
+            .Min(r => (IsWindowsRoot(r) ? NewWindowsPathLimit : 4095) - r.TrimEnd('\\', '/').Length - 1 - OwnerSuffix.Length);
+    }
+
+    private static Int32 MinimumComponentLength(String name, Boolean extension)
+    {
+        var ext = extension ? Path.GetExtension(name) : "";
+        var firstCharacterLength = Char.IsHighSurrogate(name[0]) && name.Length > 1 && Char.IsLowSurrogate(name[1]) ? 2 : 1;
+        return Math.Min(name.Length, firstCharacterLength + HashSuffixLength + ext.Length);
+    }
+
+    private static Int32 MinimumNestedLength(String path)
+    {
+        var parts = path.Split('/');
+        return parts.Select((p, i) => MinimumComponentLength(p, i == parts.Length - 1)).Sum() + parts.Length - 1;
+    }
+
+    private static Int32 GetDirectoryBudget(String directory, Int32 available, IReadOnlyCollection<String> descendants)
+    {
+        var longest = descendants.Max(p => p.Length);
+        var minimum = descendants.Max(MinimumNestedLength);
+        // Preserve the full leaf where possible. If that cannot fit, retain a useful
+        // directory prefix and leave enough space to shorten every known descendant.
+        // Even a one-character name may need a hash suffix after a collision. This is
+        // capacity, not a minimum actual name length: names that fit stay unchanged.
+        var preferred = Math.Max(available - longest - 1, PreferredDirectoryLength);
+        var budget = Math.Min(255, Math.Min(preferred, available - minimum - 1));
+        if (budget < MinimumComponentLength(directory, false))
+            throw new PathTooLongException("The download roots and nested directories leave no room for a safe filename and control files. Use a shorter root or a shallower file layout.");
+        return budget;
+    }
+
+    private static void ExtendDirectoryPaths(LocalPathPlan plan, IEnumerable<String> knownPaths, Guid torrentId, IFileSystem fs)
+    {
+        var paths = knownPaths.Distinct(StringComparer.Ordinal).ToArray();
+        var parents = new HashSet<String>(StringComparer.Ordinal);
+        foreach (var path in paths)
+        {
+            for (var parent = RelativeParent(path); parent.Length > 0; parent = RelativeParent(parent)) parents.Add(parent);
+        }
+        // Parents precede children, independent of provider/download enumeration order.
+        foreach (var source in parents.OrderBy(p => p.Count(c => c == '/')).ThenBy(p => p, StringComparer.Ordinal))
+        {
+            if (plan.DirectoryPaths.ContainsKey(source)) continue;
+            var sourceParent = RelativeParent(source);
+            var localParent = sourceParent.Length == 0 ? "" : plan.DirectoryPaths[sourceParent];
+            var available = GetRelativeBudget(plan) - plan.Directory!.Length - 1 - (localParent.Length == 0 ? 0 : localParent.Length + 1);
+            var descendants = paths.Where(p => p.StartsWith(source + "/", StringComparison.Ordinal)).Select(p => p[(source.Length + 1)..]).ToArray();
+            var name = LastComponent(source);
+            var budget = GetDirectoryBudget(name, available, descendants);
+            var identity = $"{torrentId:N}/{source}";
+            var component = Fit(name, budget, identity, false);
+            var candidate = localParent.Length == 0 ? component : localParent + "/" + component;
+            for (var attempt = 0; NestedDirectoryTaken(plan, candidate, fs); attempt++)
+            {
+                if (attempt >= 100) throw new IOException("Unable to reserve a unique nested download directory.");
+                component = Fit(AddSuffix(name, torrentId, attempt, false), budget, identity + "-" + attempt, false);
+                candidate = localParent.Length == 0 ? component : localParent + "/" + component;
+            }
+            plan.DirectoryPaths.Add(source, candidate);
+        }
+    }
+
+    private static Boolean NestedDirectoryTaken(LocalPathPlan plan, String relative, IFileSystem fs)
+    {
+        if (plan.DirectoryPaths.Values.Any(p => PathComparer.Equals(p, relative))) return true;
+        var candidate = Normalize(Join(plan.DownloadRoot, plan.Directory + "/" + relative));
+        if (Exists(candidate, fs)) return true;
+        return plan.Files.Values.SelectMany(f => ReservedPaths(plan.DownloadRoot, f.RelativePath)).Any(p => Overlaps(candidate, p));
     }
 
     private static String Fit(String name, Int32 budget, String identity, Boolean extension)
@@ -387,8 +476,29 @@ public static class LocalPathHelper
 
     private static void ValidatePlan(LocalPathPlan plan)
     {
-        if (plan.Version != 1 || plan.Files == null) throw new InvalidOperationException("Unsupported local path plan version.");
-        foreach (var root in new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root}) ValidateRoot(root);
+        if (plan.Version is not (1 or 2) || plan.Files == null || plan.DirectoryPaths == null) throw new InvalidOperationException("Unsupported local path plan version.");
+        if (plan.Version == 1)
+        {
+            foreach (var root in new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root}) ValidateRoot(root);
+        }
+        if (plan.Version >= 2)
+        {
+            foreach (var root in new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root}) ValidateNewRoot(root);
+            if (plan.Directory == null && plan.DirectoryPaths.Count > 0) throw new IOException("A flat download cannot own nested directories.");
+            var parents = new HashSet<String>(PathComparer);
+            foreach (var (source, local) in plan.DirectoryPaths)
+            {
+                ValidateRelative(source);
+                ValidateRelative(local);
+                if (!parents.Add(local)) throw new IOException("Duplicate nested directory in local path plan.");
+                var sourceParent = RelativeParent(source);
+                var expectedParent = sourceParent.Length == 0 ? "" : plan.DirectoryPaths.GetValueOrDefault(sourceParent);
+                if (expectedParent == null || !String.Equals(RelativeParent(local), expectedParent, StringComparison.Ordinal))
+                    throw new IOException("Nested directory escapes its saved parent.");
+                if (local.Split('/').Any(p => p.Length > 255) || plan.Directory!.Length + 1 + local.Length >= GetRelativeBudget(plan))
+                    throw new PathTooLongException("Saved nested directory exceeds the supported path budget.");
+            }
+        }
         if (plan.Directory != null) ValidateComponent(plan.Directory);
         if (plan.Directory == null && plan.Files.Count != 1) throw new IOException("Flat download plans must own exactly one file.");
         var names = new HashSet<String>(PathComparer);
@@ -399,7 +509,8 @@ public static class LocalPathHelper
             if (plan.Directory == null && RelativeParent(file.RelativePath).Length != 0) throw new IOException("A flat download must be a direct child of the category folder.");
             if (plan.Directory != null && !file.RelativePath.Replace('\\', '/').StartsWith(plan.Directory + "/", StringComparison.Ordinal))
                 throw new IOException("Download path escapes its assigned directory.");
-            if (file.RelativePath.Length > GetRelativeBudget(plan) || file.RelativePath.Split('/', '\\').Any(p => p.Length > 255))
+            if (file.RelativePath.Length > GetRelativeBudget(plan) || file.RelativePath.Split('/', '\\').Any(p => p.Length > 255) ||
+                plan.Version >= 2 && LastComponent(file.RelativePath).Length + OwnerSuffix.Length > 255)
                 throw new PathTooLongException("Saved download path exceeds the supported path budget.");
         }
     }
@@ -418,15 +529,27 @@ public static class LocalPathHelper
 
     private static String AddCategory(String root, String? category)
     {
-        ValidateRoot(root);
+        ValidateNewRoot(root);
         if (String.IsNullOrWhiteSpace(category)) return root.TrimEnd('\\', '/') + (root.Length == 3 && WindowsDrive.IsMatch(root) ? "\\" : root == "/" ? "/" : "");
         ValidateRelative(category);
         return Join(root, category);
     }
 
+    private static void ValidateNewRoot(String root)
+    {
+        try
+        {
+            DownloadPathSettingsValidator.ValidateRoot(root, "Download root");
+        }
+        catch (System.ComponentModel.DataAnnotations.ValidationException ex)
+        {
+            throw new IOException(ex.Message, ex);
+        }
+    }
+
     private static String Join(String root, String relative)
     {
-        var separator = IsWindowsRoot(root) ? '\\' : Path.DirectorySeparatorChar;
+        var separator = IsWindowsRoot(root) ? '\\' : '/';
         return root.TrimEnd('\\', '/') + separator + relative.Replace('\\', separator).Replace('/', separator);
     }
 

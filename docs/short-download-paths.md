@@ -28,21 +28,68 @@ can become `M:\D\tv-sonarr\Release.Name.mkv`.
   Download Station workflows retain their existing layout.
 - A flat download requires a known inventory containing exactly one file and
   exactly one download. Selecting one file from a multi-file torrent does not
-  flatten that torrent. Multi-file jobs keep their directory and internal paths.
+  flatten that torrent. Multi-file jobs keep a torrent directory and the internal
+  directory hierarchy; overlong directory components and filenames can be
+  shortened as described below.
 - Archives, NZB downloads, and jobs without a known file inventory retain the
   original layout. Archive extraction into a shared category directory is not
   enabled by this change.
-- The Windows path budget includes the ownership marker and aria2 control suffix.
-  Overlong names are shortened with an identity suffix while retaining the
-  extension. An impossible path budget fails with an explicit error requiring a
-  shorter configured root.
+
+## Path budget and long filenames
+
+New managed assignments use version 2 of the saved path plan. Each Windows
+destination, including the configured mapped and aria2 destinations, is budgeted
+to **at most 240 characters including the longest managed sidecar suffix**.
+The `.rdt-owner` suffix takes 10 characters, leaving at most 230 for the complete
+data-file path; `.aria2` takes six. These are full paths, including the drive or
+share, root, category, directories and filename. Windows lengths use .NET's
+UTF-16 string length.
+
+Directory and filename budgets are allocated together. When an unchanged
+filename would consume all available space, the planner can shorten both the
+torrent directory and the filename. It also allocates space for every known
+nested parent and descendant instead of considering only the first file to
+start. Files keep their extension. Shortened components include a hash-derived
+identity suffix, and truncation does not split a UTF-16 surrogate pair.
+
+The plan saves provider-internal parent mappings in `DirectoryPaths`, so files
+sharing a parent reuse the same assigned local directory. A shorter component
+name does not flatten the torrent's hierarchy. Collision handling also reserves
+parent directories needed by files that have not started yet.
+
+The shorter ceiling applies to newly assigned version 2 plans. Existing version
+1 plans retain their saved paths and their former budget of 259 characters
+including managed sidecars. They are not renamed to satisfy the new ceiling.
+For example, an existing 247-character ownership-marker path remains valid.
+
+There is no promise that an arbitrary root or directory depth can fit. If the
+configured roots, hierarchy and preserved extension leave no safe assignment,
+the planner fails with an explicit error requiring a shorter root or shallower
+layout. Unsupported download types continue to use their original path logic.
+
+## Configured path validation
+
+Updates to download roots and relevant layout settings are validated before
+settings are written. Invalid values produce an HTTP 400 response with a field
+error. Validation catches an accidental second drive path, such as
+`C:\test-downloadsC:\Downloads`, as well as traversal, control characters and
+invalid Windows directory components. Blank mapped and aria2 paths remain
+supported and inherit the local download root when a new plan is created.
+
+Managed layouts require absolute roots. Legacy relative paths remain accepted
+while these layout options are inactive, and unrelated settings edits do not
+force a rewrite of untouched legacy paths. This is a syntax check: it does not
+establish that a remote mapping refers to the correct storage or that the
+downloader has access to it. It also does not repair a root already frozen in an
+existing job's plan.
 
 ## Persistent assignment and import
 
 Before starting a download, RDT-Client saves a local path plan in SQLite. It records
 the local, mapped and aria2 roots, the optional torrent directory, and the filename
-assigned to each download ID. Retries and restarts reuse this assignment even if
-global roots, the category or the provider's display name subsequently change.
+assigned to each download ID. Version 2 also records assigned nested parent paths.
+Retries and restarts reuse this assignment even if global roots, the category or
+the provider's display name subsequently change.
 
 For a flat download the qBittorrent API reports the file as `content_path` and the
 category directory as `save_path`. File listings, torrent properties and completion
@@ -91,9 +138,17 @@ Real filesystem symlink refusal is tested on Linux. Those tests explicitly skip
 on Windows because symlink creation privileges vary; Windows junction behavior
 still needs a native test. The CI workflow includes a focused Windows job.
 
-Cross-publishing a Windows executable on Linux is a build check, not a native
-Windows run. A real Windows/aria2 download followed by Sonarr or Radarr import is
-still required before replacing a production installation. Generic aria2 error
-16 alone does not establish that every failure has a path-length cause.
+The first experimental build was exercised on Windows with AllDebrid and a real
+aria2 process. A single-file Sonarr job and a multi-file Radarr job completed
+automatic download, import and cleanup. A separate multi-file Sonarr job was
+imported after a malformed mapped root was corrected and its saved plan was
+repaired; that case is recorded as recovered, rather than an uninterrupted pass.
+See [the validation record](short-download-paths-validation.md) for the exact
+scope, automated-test results and remaining checks.
+
+Those observations apply to the tested build and configuration. Cross-publishing
+a later Windows executable on Linux does not establish that the later build has
+passed native Windows tests. Generic aria2 error 16 alone does not establish that
+every failure has a path-length cause.
 
 Reference: [Microsoft's Windows path-length documentation](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation).

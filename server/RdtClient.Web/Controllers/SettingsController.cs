@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.Reflection;
 using Aria2NET;
 using Microsoft.AspNetCore.Authorization;
@@ -34,7 +35,14 @@ public class SettingsController(ISettings settings, Torrents torrents) : Control
             return BadRequest();
         }
 
-        await settings.Update(settings1);
+        try
+        {
+            await settings.Update(settings1);
+        }
+        catch (ValidationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
 
         return Ok();
     }
