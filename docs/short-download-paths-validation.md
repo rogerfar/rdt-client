@@ -4,9 +4,9 @@ This record separates automated checks, operator-reported Windows acceptance
 tests and work that still needs validation. A successful test of one provider,
 downloader or layout is not treated as a test of every supported configuration.
 
-## Tested build and environment
+## Experimental.1 build and environment
 
-The Windows acceptance session took place on **2026-11-28** using
+The first Windows acceptance session took place on **2026-11-28** using
 `2.0.143-localpaths.experimental.1`, an unofficial Windows x64 self-contained
 build based on upstream `v2.0.143`.
 
@@ -26,8 +26,7 @@ build based on upstream `v2.0.143`.
 
 The production RDT instance was stopped during acceptance testing. Separate test
 clients and a test tag routed selected Sonarr/Radarr jobs to the test instance.
-At the end of the session the operator reported stopping the test instance and
-restoring the production service and normal download clients.
+The isolated tests did not use the production database.
 
 The observations below come from the operator's PowerShell listings and UI
 confirmations. Full paths, account details and media release names are omitted
@@ -168,7 +167,7 @@ completed successfully. The pre-existing SharpCompress 0.42.1 dependency warning
 was not changed by this feature. The configured Windows CI job is not treated
 here as evidence of a completed remote run.
 
-## Experimental.2 validation status
+## Experimental.2 implementation and build validation
 
 The experimental.2 implementation adds joint budgeting for torrent directories,
 nested parents and filenames. New assignments use a version 2 plan with saved
@@ -184,14 +183,17 @@ paths produce a field-specific HTTP 400 response. This is syntax validation,
 not a test of filesystem access or mapping correctness. Existing frozen plans
 are not silently repaired.
 
-These statements describe the implemented candidate behavior. Candidate source
-is on [`fix/windows-short-download-paths`](https://github.com/tazttv/rdt-client/tree/fix/windows-short-download-paths).
-For an exact build, use its recorded source commit and source-input manifest
-rather than the branch's moving head.
+The tested experimental.2 source is
+[`3dd27fc4d9f9bb7766b99cfe19d6733f50f81238`](https://github.com/tazttv/rdt-client/commit/3dd27fc4d9f9bb7766b99cfe19d6733f50f81238).
+Its Windows x64 package has SHA-256
+`284c8d2a20fbcc6a1bc32b2cd13df6c2a50f7c95221275c4bafefbb9271db174`.
+Later documentation changes do not change the identity of that tested binary.
 
 ### Automated results
 
-The full suite was rerun on Linux on 2026-11-28:
+The full suite was run on Linux during preparation of experimental.2 on
+2026-11-28. These are the recorded build-validation results; updating this
+acceptance report did not run the suite again:
 
 | Suite | Passed | Failed | Total |
 | --- | ---: | ---: | ---: |
@@ -227,29 +229,122 @@ using .NET SDK 10.0.404 and runtime 10.0.15. The pre-existing SharpCompress 0.42
 NU1902 dependency warning remains; dependency versions were not changed by this
 feature. Cross-publishing is a build check, not native execution.
 
-The full-run evidence is retained as `dotnet-test-experimental2-full.log` and
-the `experimental2-full_*.trx` reports. Build logs are
-`npm-build-experimental2-settings.log` and
-`dotnet-publish-experimental2-win-x64.log`.
+Recorded build log/report names were `dotnet-test-experimental2-full.log`,
+`experimental2-full_*.trx`, `npm-build-experimental2-settings.log` and
+`dotnet-publish-experimental2-win-x64.log`. These names identify the original
+build run; they are not links to artifacts published in this repository.
 
-**No experimental.2 native Windows acceptance result is recorded yet.** The
-experimental.1 live results above must not be copied as a pass for the new binary.
+## Native Windows acceptance results for experimental.2
+
+The operator completed this session on **2026-11-28**, using the experimental.2
+source and package identified above, AllDebrid and the existing aria2 service.
+The stopped experimental.1 test database was copied into the separate
+experimental.2 installation. Startup succeeded with production RDT stopped.
+This exercised reuse of the test database and its saved configuration; it was
+not an upgrade of the production database.
+
+| Case | Observed result | Classification |
+| --- | --- | --- |
+| Imported experimental.1 test database | The separate experimental.2 instance started successfully from the copied test database. | Native startup/test-database compatibility passed |
+| Malformed mapped root | The settings UI rejected the value with a specific error. Reloading showed the previous valid value. | Validation and preservation of the previous setting passed |
+| Sonarr multi-file download with RDT restart | The longest observed sidecar path was 240 characters. RDT was restarted at 12% while aria2 stayed active; the job showed 22% afterward. The episode imported, both queue entries disappeared and the category was empty. | Native path budgeting, reconnection, import and cleanup passed |
+| Manual single-file collision and cleanup | RDT assigned a suffixed filename beside a 37-byte unrelated sentinel. The sentinel's hash remained unchanged during download and after RDT deleted its owned files. | Native collision avoidance and owned-file cleanup passed |
+| Radarr download with aria2 restart | `aria2.saveSession` returned `OK` at 11%. The aria2 service was restarted while RDT stayed active. The service returned to Running and the download continued to 24%; final import and cleanup were confirmed by the operator. | Saved-session continuation, import and cleanup passed; file count not verified |
+
+### Malformed mapped-path rejection
+
+The operator entered the same malformed form that had caused the first session's
+recovery:
+
+```text
+C:\RdtClient-PathTest\test-downloadsC:\Downloads
+```
+
+The experimental.2 UI displayed the field-specific validation error. After a
+reload the previous correct mapped path was still present. This is the native
+observation supporting rejection before persistence; the HTTP 400 response is
+also covered by the controller tests described above.
+
+### Sonarr multi-file download and RDT restart
+
+PowerShell reported these full-path lengths during the download:
+
+| Path | Reported length |
+| --- | ---: |
+| Torrent directory | 136 |
+| Video file | 226 |
+| Video `.aria2` control file | 232 |
+| Video `.rdt-owner` marker | 236 |
+| `.nfo.rdt-owner` marker | 240 |
+
+The operator stopped and restarted RDT when the job showed 12%, leaving aria2
+running. After RDT restarted, the job showed 22%. The episode later appeared in
+the Sonarr library, disappeared from both the RDT list and Sonarr queue, and a
+recursive category listing returned no entries.
+
+This checks RDT's reconnection and tracking across its own process restart while
+aria2 continues transferring. It does not represent stopping and resuming the
+aria2 process; that separate case is described below. No manual plan repair was
+required for this Sonarr test.
+
+### Genuine single-file collision and owned-file cleanup
+
+For a torrent containing one file, the operator placed a **37-byte unowned
+sentinel** at the filename the flat download would otherwise use. RDT selected
+a stable alternative with the suffix `~3f96aa67a2eb`. The original sentinel
+remained at its original path.
+
+The sentinel's SHA-256 was checked before, during and after owned-file cleanup:
+
+```text
+2B068898480BBD17EB7023823499C11A7C6410C8F18EA489C87B725630001F80
+```
+
+The hash remained unchanged. After the new download completed, the operator
+copied the completed media to a separate library location and verified matching
+source/destination SHA-256 hashes. RDT then deleted its owned test download and
+associated files; only the unrelated sentinel remained in the test location.
+The operator subsequently removed that sentinel manually.
+
+This is evidence of real filename collision handling and the ownership boundary
+for cleanup. The separate library copy was a manually verified copy, not a
+Sonarr or Radarr import test. The sentinel existed before the download started;
+this case does not exercise a simultaneous race between separate writers.
+
+### Radarr download and aria2 service restart
+
+At 11% progress, `aria2.saveSession` returned `OK`. The operator used
+`Restart-Service aria2` while leaving RDT running. The aria2 service returned to
+`Running`, and the job was observed continuing at 24%. The operator later
+confirmed completion, appearance in the movie library, and removal from the
+RDT and Radarr queues with cleanup completed.
+
+The torrent's file count was not recorded, so this is not classified as a
+single-file or flat Radarr test. The observed continuation uses aria2's existing
+saved-session/resume capabilities. It demonstrates compatibility of the saved
+local paths with that workflow, rather than a new resume implementation in this
+feature.
 
 ## Remaining coverage limits
 
 - The live session used AllDebrid and aria2 only. Other providers and the internal
   downloader were not exercised in native Windows acceptance testing.
-- Sonarr single-file and Radarr multi-file automatic flows were tested. Radarr
-  single-file import was not tested live. The Sonarr multi-file case required
-  recovery from the configuration error described above.
-- Native interruption and resumption of an active transfer, real collision
-  handling across simultaneously running jobs, and Windows junction refusal
-  remain unverified by this operator session. Automated coverage should be
-  reported separately from those live checks.
-- Very long names requiring simultaneous directory and filename shortening were
-  not part of the first native session.
-- Queue removal, library appearance and directory listings were checked. File
-  content hashes, media playback and a sustained performance benchmark were not.
+- Sonarr single-file and Radarr multi-file automatic flows passed in
+  experimental.1. Its Sonarr multi-file case needed configuration recovery;
+  the later experimental.2 Sonarr multi-file case completed without that repair.
+  No live Radarr case establishes genuine single-file/flat behavior.
+- The RDT process restart and saved-session aria2 service restart described
+  above were exercised natively. Concurrent collision timing races and native
+  Windows junction refusal remain unverified. Automated tests are separate
+  evidence from those native checks.
+- Native paths reached the new 240-character sidecar ceiling. Extreme leaf
+  filenames requiring simultaneous directory and filename shortening were
+  covered by automated cases, not by a native acceptance transfer.
+- A production-database upgrade was not tested. Experimental.2 reused a copy of
+  the experimental.1 test database.
+- Queue removal, library appearance and directory listings were checked. Hashes
+  were checked for the collision sentinel and one manual media copy. Media
+  playback and a sustained performance benchmark were not recorded.
 - Original aria2 error 16 messages were generic. These tests do not prove that
   every historical download failure was caused by path length.
 

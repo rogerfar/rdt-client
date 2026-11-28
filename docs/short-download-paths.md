@@ -102,12 +102,25 @@ disabled. Local and remote path mappings still need to refer to the same storage
 An empty **Aria2c Download Path** inherits the local download root when the plan
 is created.
 
+Managed aria2 downloads also request `continue=true`. The saved assignment lets
+RDT reuse its owned destination when reconnecting to an existing aria2 job or
+retrying it. Transfer continuation still uses aria2's existing session and
+control-file mechanisms; this feature does not implement a new resume engine.
+An RDT restart while aria2 remained active and a separate aria2 service restart
+after `aria2.saveSession` were both exercised in the native tests described below.
+
 ## Collisions and cleanup
 
 Each managed file has a small sibling `.rdt-owner` marker containing its download
 ID. This marker must stay with the job while RDT-Client is managing it. Names are
 reserved against other saved jobs, pending legacy directories, existing data,
 aria2 control files and ownership markers. Collisions get a stable ID suffix.
+
+For example, if an unrelated `Release.mkv` already exists in a flat download's
+category, RDT can assign `Release~3f96aa67a2eb.mkv` to the new download instead.
+The suffix depends on the job; this is an illustrative filename. RDT leaves the
+existing file in place and records ownership of the newly assigned file. It does
+not assume that an existing file belongs to a job just because the name matches.
 
 Cleanup checks ownership and deletes only assigned data and known control files.
 It never recursively deletes a managed category or torrent directory. Empty
@@ -143,8 +156,21 @@ aria2 process. A single-file Sonarr job and a multi-file Radarr job completed
 automatic download, import and cleanup. A separate multi-file Sonarr job was
 imported after a malformed mapped root was corrected and its saved plan was
 repaired; that case is recorded as recovered, rather than an uninterrupted pass.
+
+Native acceptance of experimental.2 also completed on 2026-11-28. The malformed
+mapped-path input was rejected without replacing the previous valid setting.
+A multi-file Sonarr job used a longest observed sidecar path of 240 characters,
+survived an RDT restart while aria2 continued, then imported and cleaned up. A
+genuine single-file collision test preserved an unrelated file's SHA-256 during
+download and after owned-file cleanup. A separate Radarr job continued after a
+saved-session aria2 service restart and completed import and cleanup. The Radarr
+job's file count was not verified, so it does not establish flat Radarr behavior.
+
 See [the validation record](short-download-paths-validation.md) for the exact
-scope, automated-test results and remaining checks.
+build, observations, automated results and remaining coverage limits. Native
+Windows junction refusal, concurrent collision timing races, extreme filename
+shortening, other providers, the internal downloader and an upgrade of an
+existing production database remain outside the completed native checks.
 
 Those observations apply to the tested build and configuration. Cross-publishing
 a later Windows executable on Linux does not establish that the later build has
