@@ -325,6 +325,72 @@ saved-session/resume capabilities. It demonstrates compatibility of the saved
 local paths with that workflow, rather than a new resume implementation in this
 feature.
 
+## Production deployment and validation (2026-11-29)
+
+Following the isolated Windows acceptance tests, the operator deployed the same
+experimental.2 runtime as the existing production Windows service. The RC1
+deployment bundle repackaged the tested application; it did not introduce new
+runtime code. The runtime source remains
+[`3dd27fc4d9f9bb7766b99cfe19d6733f50f81238`](https://github.com/tazttv/rdt-client/commit/3dd27fc4d9f9bb7766b99cfe19d6733f50f81238).
+
+### Deployment and database compatibility
+
+- The existing service was stopped for a full installation backup. The
+  production database and its backup had matching SHA-256 hashes.
+- Before deployment, the bundled executable matched the executable used in
+  the isolated Windows acceptance tests.
+- All **510/510 application payload files** passed SHA-256 verification after
+  copying into the production installation. The copy reported zero failed
+  files and zero mismatches. Existing extra files were retained deliberately.
+- The production application settings and SQLite database matched their
+  backed-up counterparts before startup.
+- The existing Windows service started successfully and its HTTP port was
+  reachable. The operator opened the settings UI, confirmed the new settings
+  were present, retained the existing download roots and enabled the managed
+  layout. The existing production database was used, not the experimental
+  database. This verifies operational startup/compatibility, rather than a
+  separate inspection of the migrated schema.
+- The existing aria2 service and normal Sonarr/Radarr client configuration
+  were retained. No service reinstallation was necessary.
+
+### Production Sonarr regression case
+
+The operator submitted a previously problematic multi-file release through
+the normal production Sonarr client. The release had historically failed to
+start with aria2 error 16. In the new production installation it started
+successfully, transferred at approximately 7.1 MB/s at the observed point,
+and used its normal category under the production download root.
+
+The local torrent directory no longer contained the recognized indexer prefix
+and was shortened with an identity suffix. The media filename remained intact.
+
+| Observed production path | Length (UTF-16 characters) |
+| --- | ---: |
+| Torrent directory | 106 |
+| Video file | 226 |
+| Video `.aria2` control file | 232 |
+| Video `.rdt-owner` marker | 236 |
+
+The operator subsequently confirmed successful completion, Sonarr import and
+cleanup. No error 16 was observed at the new download's start. These are
+operator-reported production observations supported by the path listing and
+service/copy results, not an instrumented benchmark or proof that all previous
+error-16 failures had the same cause.
+
+### Radarr coverage
+
+Radarr automatic import and cleanup were already exercised successfully on
+Windows using this runtime in the isolated experimental.2 environment,
+including an aria2 saved-session restart. The operator retained the normal
+Radarr configuration in production. A separate post-deployment Radarr transfer
+was not performed for this report; the successful isolated acceptance is
+recorded as such. Production compatibility is expected based on those results,
+not asserted as an independently observed production pass.
+
+The production service is now using the fork. The upstream PR is still under
+review; the deployment does not establish that the change is available in an
+official upstream release. The offline backup remains the rollback point.
+
 ## Remaining coverage limits
 
 - The live session used AllDebrid and aria2 only. Other providers and the internal
@@ -340,8 +406,10 @@ feature.
 - Native paths reached the new 240-character sidecar ceiling. Extreme leaf
   filenames requiring simultaneous directory and filename shortening were
   covered by automated cases, not by a native acceptance transfer.
-- A production-database upgrade was not tested. Experimental.2 reused a copy of
-  the experimental.1 test database.
+- Startup with the existing production database and a Sonarr end-to-end transfer
+  were subsequently confirmed in the deployment described above. A separate
+  production Radarr transfer and a live rollback rehearsal have not been
+  recorded; Radarr passed on the same runtime in the isolated Windows tests.
 - Queue removal, library appearance and directory listings were checked. Hashes
   were checked for the collision sentinel and one manual media copy. Media
   playback and a sustained performance benchmark were not recorded.

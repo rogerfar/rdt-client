@@ -166,11 +166,25 @@ download and after owned-file cleanup. A separate Radarr job continued after a
 saved-session aria2 service restart and completed import and cleanup. The Radarr
 job's file count was not verified, so it does not establish flat Radarr behavior.
 
+On 2026-11-29 the same tested experimental.2 application payload was deployed
+as the existing production Windows service, after an offline installation and
+database backup. All 510 payload files were verified against their SHA-256
+manifest after installation; the existing configuration and database matched the
+backup before startup. The service started with its existing production database
+and the new settings were enabled. A previously problematic multi-file release
+completed through the normal Sonarr integration, with shortened local paths and
+successful import/cleanup reported by the operator.
+
+Radarr end-to-end operation was already exercised with the same application
+build in the isolated Windows environment. A separate post-deployment Radarr
+transfer has not been recorded; its production compatibility is expected, not
+an additional observed acceptance result.
+
 See [the validation record](short-download-paths-validation.md) for the exact
 build, observations, automated results and remaining coverage limits. Native
-Windows junction refusal, concurrent collision timing races, extreme filename
-shortening, other providers, the internal downloader and an upgrade of an
-existing production database remain outside the completed native checks.
+Windows junction refusal, concurrent collision timing races, extreme leaf-name
+shortening, other providers and the internal downloader remain outside the
+completed native checks.
 
 Those observations apply to the tested build and configuration. Cross-publishing
 a later Windows executable on Linux does not establish that the later build has
