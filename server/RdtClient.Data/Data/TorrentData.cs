@@ -89,6 +89,7 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
             ExcludeRegex = torrent.ExcludeRegex,
             DownloadManualFiles = torrent.DownloadManualFiles,
             DownloadClient = downloadClient,
+            LocalPathOptions = torrent.LocalPathOptions,
             Type = downloadType,
             IsFile = isFile,
             Priority = torrent.Priority,
@@ -111,6 +112,24 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
         await dataContext.SaveChangesAsync();
 
         return newTorrent;
+    }
+
+    public async Task UpdateLocalPathPlan(Guid torrentId, String plan)
+    {
+        var torrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrentId)
+                      ?? throw new InvalidOperationException("Cannot assign a local path to a deleted torrent.");
+
+        torrent.LocalPathPlan = plan;
+        await dataContext.SaveChangesAsync();
+    }
+
+    public async Task UseLegacyLocalPaths(Guid torrentId)
+    {
+        var torrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrentId)
+                      ?? throw new InvalidOperationException("Cannot update a deleted torrent.");
+        if (torrent.LocalPathPlan != null) throw new InvalidOperationException("An assigned local path cannot be discarded.");
+        torrent.LocalPathOptions = 0;
+        await dataContext.SaveChangesAsync();
     }
 
     public async Task UpdateRdData(Torrent torrent)
