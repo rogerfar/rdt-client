@@ -377,15 +377,32 @@ operator-reported production observations supported by the path listing and
 service/copy results, not an instrumented benchmark or proof that all previous
 error-16 failures had the same cause.
 
-### Radarr coverage
+### Production Radarr end-to-end (2026-11-29)
 
 Radarr automatic import and cleanup were already exercised successfully on
 Windows using this runtime in the isolated experimental.2 environment,
-including an aria2 saved-session restart. The operator retained the normal
-Radarr configuration in production. A separate post-deployment Radarr transfer
-was not performed for this report; the successful isolated acceptance is
-recorded as such. Production compatibility is expected based on those results,
-not asserted as an independently observed production pass.
+including an aria2 saved-session restart.
+
+Following production deployment, the operator initiated a separate download
+through the normal Radarr client and confirmed on 2026-11-29 that the final
+acceptance checks were all successful:
+
+| Production acceptance check | Result (operator confirmation) |
+| --- | --- |
+| Download through Radarr, RDT-Client and aria2 | Pass |
+| Automatic import into the Radarr library | Pass |
+| Removal from the Radarr queue and RDT list | Pass |
+| Cleanup of the production Radarr download directory | Pass |
+| No reported errors during this workflow | Pass |
+
+This is a distinct production acceptance run, not an inference from Sonarr
+or a repetition of the isolated Radarr test. The exact Radarr version, torrent
+file count, per-file path lengths, and raw logs were not recorded for this run;
+it is not claimed as a verified Radarr 7.x or flat single-file test.
+
+Both normal Sonarr and Radarr download/import/cleanup workflows have now been
+confirmed in the operator's production Windows service installation with
+AllDebrid and aria2. No new runtime build was introduced.
 
 The production service is now using the fork. The upstream PR is still under
 review; the deployment does not establish that the change is available in an
@@ -406,10 +423,10 @@ official upstream release. The offline backup remains the rollback point.
 - Native paths reached the new 240-character sidecar ceiling. Extreme leaf
   filenames requiring simultaneous directory and filename shortening were
   covered by automated cases, not by a native acceptance transfer.
-- Startup with the existing production database and a Sonarr end-to-end transfer
-  were subsequently confirmed in the deployment described above. A separate
-  production Radarr transfer and a live rollback rehearsal have not been
-  recorded; Radarr passed on the same runtime in the isolated Windows tests.
+- Startup with the existing production database and separate Sonarr and Radarr
+  end-to-end transfers were subsequently confirmed in production. A live
+  rollback rehearsal and prolonged production soak test have not been recorded.
+  The exact Radarr version in the production run is unverified.
 - Queue removal, library appearance and directory listings were checked. Hashes
   were checked for the collision sentinel and one manual media copy. Media
   playback and a sustained performance benchmark were not recorded.

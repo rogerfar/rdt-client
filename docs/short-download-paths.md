@@ -176,9 +176,11 @@ completed through the normal Sonarr integration, with shortened local paths and
 successful import/cleanup reported by the operator.
 
 Radarr end-to-end operation was already exercised with the same application
-build in the isolated Windows environment. A separate post-deployment Radarr
-transfer has not been recorded; its production compatibility is expected, not
-an additional observed acceptance result.
+build in the isolated Windows environment. On 2026-11-29 the operator also
+confirmed a successful Radarr transfer in production, including automatic
+library import, removal from the Radarr and RDT queues, download-directory
+cleanup, and no reported errors. The exact Radarr version and torrent file
+count were not recorded for this production run.
 
 See [the validation record](short-download-paths-validation.md) for the exact
 build, observations, automated results and remaining coverage limits. Native
