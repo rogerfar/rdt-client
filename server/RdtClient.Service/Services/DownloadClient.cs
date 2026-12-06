@@ -19,6 +19,8 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
 
     public String? Error { get; private set; }
 
+    internal Boolean CanRetry => Downloader is not DownloadStationDownloader { PreventRetry: true };
+
     public Int64 Speed { get; private set; }
     public Int64 BytesTotal { get; private set; }
     public Int64 BytesDone { get; private set; }
@@ -63,7 +65,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 throw new("Invalid download path");
             }
 
-            if (Type != Data.Enums.DownloadClient.Symlink)
+            if (Type is not (Data.Enums.DownloadClient.Symlink or Data.Enums.DownloadClient.DownloadStation))
             {
                 await FileHelper.Delete(filePath);
             }
@@ -117,7 +119,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
         }
         catch (Exception ex)
         {
-            if (Downloader != null)
+            if (Downloader != null && CanRetry)
             {
                 await Downloader.Cancel();
             }
