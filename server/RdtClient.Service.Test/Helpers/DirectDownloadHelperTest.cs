@@ -249,6 +249,17 @@ public class DirectDownloadHelperTest
         Assert.Equal(expected, DirectDownloadHelper.IsSecondaryArchiveVolume(fileName));
     }
 
+    [Theory]
+    [InlineData("https://abc.debrid.it/dl/xyz/My%20Movie.part1.rar", "https://rapidgator.net/file/a/other.rar.html", "My Movie.part1.rar")]
+    [InlineData("https://df4ea4.debrid.it/dl?file=5h1lxtq4a20a36be41d9816", "https://rapidgator.net/file/a63f/tracker.2024.s04e09.2160p.web.h265-glhf.mkv", "tracker.2024.s04e09.2160p.web.h265-glhf.mkv")]
+    [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://rapidgator.net/file/a/Show.S01E01.part2.rar.html", "Show.S01E01.part2.rar")]
+    [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://nitroflare.com/view/ABC/Show.S01E01.mkv", "Show.S01E01.mkv")]
+    [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://host.example/download/1234", "dl")]
+    public void FileNameFromLinks_FallsBackToTheHosterNameWhenTheDebridLinkHasNone(String unrestricted, String restricted, String expected)
+    {
+        Assert.Equal(expected, DirectDownloadHelper.FileNameFromLinks(unrestricted, restricted));
+    }
+
     [Fact]
     public void FileNameFromLink_DecodesTheLastSegment()
     {

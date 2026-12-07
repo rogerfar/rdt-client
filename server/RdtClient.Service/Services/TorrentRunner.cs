@@ -548,7 +548,7 @@ public class TorrentRunner(
                             if (download.FileName == null)
                             {
                                 var fileName = torrent.Type == DownloadType.Ddl
-                                    ? await torrents.UseLinkFileName(download.DownloadId, downloadLink)
+                                    ? await torrents.UseLinkFileName(download.DownloadId, downloadLink, download.Path)
                                     : await torrents.RetrieveFileName(download.DownloadId);
 
                                 download.FileName = fileName;

@@ -350,9 +350,9 @@ public class Torrents(
         return host;
     }
 
-    public async Task<String> UseLinkFileName(Guid downloadId, String unrestrictedLink)
+    public async Task<String> UseLinkFileName(Guid downloadId, String unrestrictedLink, String restrictedLink)
     {
-        var fileName = DirectDownloadHelper.FileNameFromLink(unrestrictedLink);
+        var fileName = DirectDownloadHelper.FileNameFromLinks(unrestrictedLink, restrictedLink);
 
         await downloads.UpdateFileName(downloadId, fileName);
 

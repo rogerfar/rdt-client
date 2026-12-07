@@ -330,6 +330,30 @@ public static partial class DirectDownloadHelper
         return FileHelper.RemoveInvalidFileNameChars(name);
     }
 
+    /// <summary>
+    ///     The file name for a direct download: the unrestricted link's last segment, unless it carries none (AllDebrid's
+    ///     links became ".../dl?file=&lt;id&gt;" in December 2026, which named every file "dl"). Then the hoster link's,
+    ///     without the ".html" some hosts append (rapidgator ".../name.mkv.html").
+    /// </summary>
+    public static String FileNameFromLinks(String unrestrictedLink, String restrictedLink)
+    {
+        var name = FileNameFromLink(unrestrictedLink);
+
+        if (Path.HasExtension(name) || !Uri.IsWellFormedUriString(restrictedLink, UriKind.Absolute))
+        {
+            return name;
+        }
+
+        var hostName = FileNameFromLink(restrictedLink);
+
+        if (hostName.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+        {
+            hostName = hostName[..^5];
+        }
+
+        return Path.HasExtension(hostName) ? hostName : name;
+    }
+
     public static async Task NotifyWaiting(String? webhookUrl, String title, String postUrl)
     {
         if (String.IsNullOrWhiteSpace(webhookUrl))
