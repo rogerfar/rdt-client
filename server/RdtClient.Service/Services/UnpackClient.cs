@@ -3,8 +3,7 @@ using RdtClient.Data.Models.Data;
 using RdtClient.Service.Helpers;
 using RdtClient.Service.Services.DebridClients;
 using SharpCompress.Archives;
-using SharpCompress.Archives.Rar;
-using SharpCompress.Archives.Zip;
+using SharpCompress.Common;
 
 namespace RdtClient.Service.Services;
 
@@ -122,56 +121,42 @@ public class UnpackClient(Download download, String destinationPath)
     {
         await using Stream stream = File.OpenRead(filePath);
 
-        var extension = Path.GetExtension(filePath);
+        using var archive = ArchiveFactory.OpenArchive(stream);
 
-        IArchive archive;
-
-        if (extension == ".zip")
-        {
-            archive = ZipArchive.Open(stream);
-        }
-        else
-        {
-            archive = RarArchive.Open(stream);
-        }
-
-        var entries = archive.Entries
-                             .Where(entry => !entry.IsDirectory)
-                             .Select(m => m.Key!)
-                             .ToList();
-
-        archive.Dispose();
-
-        return entries;
+        return archive.Entries
+                      .Where(entry => !entry.IsDirectory)
+                      .Select(m => m.Key!)
+                      .ToList();
     }
 
     private void Extract(String filePath, String extractPath, CancellationToken cancellationToken)
     {
-        var parts = ArchiveFactory.GetFileParts(filePath);
+        var parts = ArchiveFactory.GetFileParts(filePath).Select(m => new FileInfo(m)).ToList();
 
-        var fi = parts.Select(m => new FileInfo(m));
-
-        var extension = Path.GetExtension(filePath);
-
-        IArchive archive;
-
-        if (extension == ".zip")
+        using (var archive = ArchiveFactory.OpenArchive(parts))
         {
-            archive = ZipArchive.Open(fi);
-        }
-        else
-        {
-            archive = RarArchive.Open(fi);
-        }
+            var totalBytes = archive.Entries.Where(m => !m.IsDirectory).Sum(m => m.Size);
 
-        archive.ExtractToDirectory(extractPath,
-                                   d =>
-                                   {
-                                       Progess = (Int32) Math.Round(d);
-                                   },
-                                   cancellationToken);
+            var tracker = new ExtractionProgressTracker(totalBytes);
 
-        archive.Dispose();
+            tracker.Changed += percentage =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Progess = percentage;
+            };
+
+            var options = new ExtractionOptions
+            {
+                ExtractFullPath = true,
+                Overwrite = true
+            };
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            archive.WriteToDirectory(extractPath, options, tracker);
+
+            tracker.Complete();
+        }
 
         GC.Collect();
     }
