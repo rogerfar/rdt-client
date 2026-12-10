@@ -964,7 +964,7 @@ public class Torrents(
 
         var filePath = DownloadHelper.GetDownloadPath(downloadPath, download.Torrent!, download);
 
-        if (filePath != null)
+        if (filePath != null && download.Torrent!.DownloadClient != Data.Enums.DownloadClient.DownloadStation)
         {
             Log($"Deleting {filePath}", download, download.Torrent);
 

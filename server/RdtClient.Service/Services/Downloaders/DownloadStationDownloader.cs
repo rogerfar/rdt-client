@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using System.Runtime.InteropServices;
 using RdtClient.Service.Helpers;
 using Serilog;
 using Synology.Api.Client;
@@ -19,6 +20,10 @@ internal class DelayProvider : IDelayProvider
 public class DownloadStationDownloader : IDownloader
 {
     private const Int32 RetryCount = 5;
+    private const Int32 DownloadedPollLimit = 10;
+    private static readonly SemaphoreSlim ReconciliationLock = new(1, 1);
+    private static readonly Lazy<LinuxSyscall> RenameSyscall = new(() =>
+        Marshal.GetDelegateForFunctionPointer<LinuxSyscall>(NativeLibrary.GetExport(NativeLibrary.GetMainProgramHandle(), "syscall")));
 
     private readonly IDelayProvider _delayProvider;
     private readonly String _filePath;
@@ -31,6 +36,9 @@ public class DownloadStationDownloader : IDownloader
     private readonly String _uri;
 
     private String? _gid;
+    private Int32 _downloadedPolls;
+    private Boolean _observedCleanDestination;
+    private Boolean _restoredFile;
 
     // The Synology client is shared across downloads and can be swapped out by WithSessionRetry after a session
     // expires, so it is not readonly.
@@ -64,6 +72,8 @@ public class DownloadStationDownloader : IDownloader
 
     public event EventHandler<DownloadCompleteEventArgs>? DownloadComplete;
     public event EventHandler<DownloadProgressEventArgs>? DownloadProgress;
+
+    internal Boolean PreventRetry { get; private set; }
 
     public async Task Cancel()
     {
@@ -101,6 +111,11 @@ public class DownloadStationDownloader : IDownloader
 
     public async Task<String> Download()
     {
+        if (PreventRetry)
+        {
+            throw new IOException("DownloadStation finalization requires manual review before retrying.");
+        }
+
         var path = Path.GetDirectoryName(_remotePath)?.Replace('\\', '/') ?? throw new($"Invalid file path {_filePath}");
 
         if (!path.StartsWith('/'))
@@ -109,6 +124,12 @@ public class DownloadStationDownloader : IDownloader
         }
 
         _logger.Debug($"Starting download of {_uri}, writing to path: {path}");
+
+        if (_fileSystem.File.Exists(_filePath) || _fileSystem.Directory.Exists(_filePath))
+        {
+            PreventRetry = true;
+            throw new IOException("The expected DownloadStation path is already occupied. Verify the existing file before retrying.");
+        }
 
         if (_gid != null)
         {
@@ -144,12 +165,15 @@ public class DownloadStationDownloader : IDownloader
                 // DownloadStation will not create the destination folder for a direct-file task, so create it first.
                 // `path` is the share-relative destination folder with a leading slash, e.g. /Media/Downloads/Torrents/<name>.
                 await EnsureRemoteFolderExists(path);
+                var cleanDestination = ObserveCleanDestination();
 
                 var createResult = await WithSessionRetry(c => c.DownloadStationApi()
                                                                 .TaskEndpoint()
                                                                 .CreateAsync(new(_uri, path[1..])));
 
-                _gid = createResult.TaskId?.FirstOrDefault();
+                var createdIds = createResult.TaskId?.ToArray();
+                _gid = createdIds?.FirstOrDefault();
+                _observedCleanDestination = cleanDestination && createdIds is [var createdId] && !String.IsNullOrWhiteSpace(createdId);
                 _logger.Debug($"Added download to DownloadStation, received ID {_gid}");
 
                 // Only fall back to a list lookup when create returned no id; GetGidFromUri is guarded so it can't erase a known id.
@@ -399,6 +423,11 @@ public class DownloadStationDownloader : IDownloader
 
     public async Task Update()
     {
+        if (PreventRetry)
+        {
+            return;
+        }
+
         if (_gid == null)
         {
             DownloadComplete?.Invoke(this,
@@ -440,11 +469,25 @@ public class DownloadStationDownloader : IDownloader
             return;
         }
 
-        if (IsComplete(task))
+        if (IsComplete(task) && (!IsHttpTask(task) || CanReconcile(task) || _fileSystem.File.Exists(_filePath)))
         {
-            await CompleteWhenFileExists();
+            await CompleteWhenFileExists(task);
 
             return;
+        }
+
+        if (IsHttpTask(task) && task.Status == DownloadStationTaskStatus.Downloaded)
+        {
+            if (++_downloadedPolls >= DownloadedPollLimit)
+            {
+                ReportFinalizationError("DownloadStation remained in Downloaded without the expected file. Verify the task and destination before retrying.");
+
+                return;
+            }
+        }
+        else
+        {
+            _downloadedPolls = 0;
         }
 
         DownloadProgress?.Invoke(this,
@@ -478,7 +521,7 @@ public class DownloadStationDownloader : IDownloader
     ///     (the bind-mounted location rdt-client unpacks/imports from) before signalling success, mirroring the Aria2c
     ///     downloader. A missing file means the path mapping is wrong, which is otherwise a silent import failure.
     /// </summary>
-    private async Task CompleteWhenFileExists()
+    private async Task CompleteWhenFileExists(DownloadStationTask task)
     {
         for (var attempt = 0; attempt < 10; attempt++)
         {
@@ -489,17 +532,402 @@ public class DownloadStationDownloader : IDownloader
                 return;
             }
 
+            if (CanReconcile(task))
+            {
+                var (completed, error) = await TryReconcileFile(task);
+
+                if (completed || error != null)
+                {
+                    if (error != null)
+                    {
+                        ReportFinalizationError(error);
+                    }
+                    else
+                    {
+                        DownloadComplete?.Invoke(this, new());
+                    }
+
+                    return;
+                }
+            }
+
             await _delayProvider.Delay(attempt * 1000);
         }
 
-        DownloadComplete?.Invoke(this,
-                                 new()
-                                 {
-                                     Error = $"DownloadStation reported the download finished, but no file was found at {_filePath} " +
-                                             $"(DownloadStation saved to {_remotePath}). Check that the Download path, the DownloadStation Download Path, " +
-                                             $"and the container bind mount all point at the same folder."
-                                 });
+        var missingFileError = $"DownloadStation reported the download finished, but no file was found at {_filePath} " +
+                               $"(expected Synology path: {_remotePath}). Check that the Download path, the DownloadStation Download Path, " +
+                               "and the container bind mount all point at the same folder.";
+
+        if (CanReconcile(task))
+        {
+            ReportFinalizationError(missingFileError);
+        }
+        else
+        {
+            DownloadComplete?.Invoke(this, new() { Error = missingFileError });
+        }
     }
+
+    private void ReportFinalizationError(String error)
+    {
+        PreventRetry = true;
+        _logger.Warning("DownloadStation could not finalize task {TaskId}: {Reason}", _gid, error);
+        DownloadComplete?.Invoke(this, new() { Error = error });
+    }
+
+    private Boolean ObserveCleanDestination()
+    {
+        try
+        {
+            var folder = _fileSystem.Path.GetDirectoryName(_filePath);
+            var name = _fileSystem.Path.GetFileName(_filePath);
+            var normalizedName = NormalizeName(name);
+
+            return name != normalizedName && folder != null && _fileSystem.Directory.Exists(folder) && !HasLinkedDirectory(folder) &&
+                   !_fileSystem.Directory.EnumerateFileSystemEntries(folder).Any(path =>
+                       String.Equals(NormalizeName(_fileSystem.Path.GetFileName(path)), normalizedName, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An unobservable directory cannot provide a baseline for a later rename.
+            return false;
+        }
+    }
+
+    private static Boolean IsHttpTask(DownloadStationTask task) =>
+        String.Equals(task.Type, "http", StringComparison.OrdinalIgnoreCase);
+
+    // The transfer counter and intermediate statuses do not prove that DSM has finalized the output.
+    private static Boolean CanReconcile(DownloadStationTask task) =>
+        IsHttpTask(task) && task.Status == DownloadStationTaskStatus.Finished;
+
+    private async Task<(Boolean Completed, String? Error)> TryReconcileFile(DownloadStationTask task)
+    {
+        await ReconciliationLock.WaitAsync();
+
+        try
+        {
+            if (_fileSystem.File.Exists(_filePath))
+            {
+                return _restoredFile ? (true, null) : (false, "The expected filename became occupied before the move.");
+            }
+
+            if (!_fileSystem.Path.IsPathFullyQualified(_filePath) || _filePath.Split('/', '\\').Any(part => part is "." or ".."))
+            {
+                return (false, "The expected local path is invalid.");
+            }
+
+            var target = _fileSystem.Path.GetFullPath(_filePath);
+            var folder = _fileSystem.Path.GetDirectoryName(target);
+            var expectedName = _fileSystem.Path.GetFileName(target);
+            var destination = NormalizeDestination(Path.GetDirectoryName(_remotePath));
+
+            if (folder == null || !IsSafeFileName(expectedName))
+            {
+                return (false, "The expected local path is invalid.");
+            }
+
+            if (destination == null || NormalizeDestination(task.Additional?.Detail?.Destination) != destination)
+            {
+                return (false, "The task destination does not match the configured DownloadStation path. Check the path mapping and bind mount.");
+            }
+
+            var sourceName = GetReportedFileName(task, expectedName);
+
+            if (sourceName == null)
+            {
+                return (false, "The task does not identify a unique filename with a known size.");
+            }
+
+            if (!_fileSystem.Directory.Exists(folder))
+            {
+                return (false, null);
+            }
+
+            var source = _fileSystem.Path.Combine(folder, sourceName);
+
+            if (!_observedCleanDestination && _fileSystem.File.Exists(source))
+            {
+                return (false, "Cannot establish ownership of an existing DownloadStation file. Verify it manually before retrying.");
+            }
+
+            var fileError = CheckSource(folder, source, task.Size, out var ready);
+
+            if (!ready)
+            {
+                return (false, fileError);
+            }
+
+            DownloadStationTaskListResponse listing;
+
+            try
+            {
+                listing = await WithSessionRetry(c => c.DownloadStationApi().TaskEndpoint().ListAsync());
+            }
+            catch (Exception)
+            {
+                // API exceptions can include request URLs and session details.
+                return (false, "Could not verify filename ownership against the DownloadStation task list.");
+            }
+
+            var tasks = listing?.Task?.ToArray();
+            var normalizedName = NormalizeName(expectedName);
+
+            if (tasks == null || listing!.Offset != 0 || listing.Total != tasks.Length ||
+                tasks.Any(entry => entry == null || String.IsNullOrWhiteSpace(entry.Id)) ||
+                tasks.Where(entry => entry.Id == _gid).ToArray() is not [var confirmed] || !CanReconcile(confirmed) ||
+                confirmed.Size != task.Size || NormalizeDestination(confirmed.Additional?.Detail?.Destination) != destination ||
+                GetReportedFileName(confirmed, expectedName) != sourceName ||
+                tasks.Any(other => other.Id != _gid && CouldClaimFile(other, destination, normalizedName)))
+            {
+                return (false, "The task list did not confirm exclusive ownership of the downloaded filename.");
+            }
+
+            fileError = CheckSource(folder, source, task.Size, out ready);
+
+            if (!ready)
+            {
+                return (false, fileError);
+            }
+
+            if (_fileSystem.File.Exists(target) || _fileSystem.Directory.Exists(target))
+            {
+                return (false, "The expected filename became occupied before the move.");
+            }
+
+            MoveWithoutOverwrite(source, target);
+            _restoredFile = true;
+            _logger.Information("Restored the expected DownloadStation filename for task {TaskId} ({Size} bytes)", _gid, task.Size);
+
+            return (true, null);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return (false, "Permission denied while checking or moving the DownloadStation file.");
+        }
+        catch (IOException)
+        {
+            return (false, "Could not check or move the DownloadStation file without overwriting the destination.");
+        }
+        catch (ArgumentException)
+        {
+            return (false, "The filename or download path is invalid for the local filesystem.");
+        }
+        catch (Exception ex) when (ex is NotSupportedException or EntryPointNotFoundException or DllNotFoundException)
+        {
+            return (false, "An atomic move without overwriting is unavailable on this system.");
+        }
+        finally
+        {
+            ReconciliationLock.Release();
+        }
+    }
+
+    private void MoveWithoutOverwrite(String source, String target)
+    {
+        if (_fileSystem is not FileSystem)
+        {
+            _fileSystem.File.Move(source, target, overwrite: false);
+
+            return;
+        }
+
+        // File.Move on Unix can use a separate existence check before rename, or fall back to copying.
+        if (OperatingSystem.IsLinux())
+        {
+            const Int32 atFdcwd = -100;
+            const UInt32 renameNoReplace = 1;
+
+            // Alpine's musl does not expose a renameat2 wrapper. Use the Linux syscall on supported ABIs.
+            var renameAt2 = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.X64 => 316,
+                Architecture.X86 => 353,
+                Architecture.Arm64 => 276,
+                Architecture.Arm => 382,
+                _ => throw new PlatformNotSupportedException()
+            };
+
+            if (RenameSyscall.Value(renameAt2, atFdcwd, source, atFdcwd, target, renameNoReplace) == 0)
+            {
+                return;
+            }
+
+            var error = Marshal.GetLastPInvokeError();
+
+            if (error is 1 or 13) // EPERM or EACCES
+            {
+                throw new UnauthorizedAccessException();
+            }
+
+            if (error is 22 or 38 or 95) // EINVAL, ENOSYS or EOPNOTSUPP
+            {
+                throw new PlatformNotSupportedException();
+            }
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            // Zero flags prohibit both replacement and copying across volumes.
+            if (MoveFileEx(source, target, 0))
+            {
+                return;
+            }
+
+            if (Marshal.GetLastPInvokeError() == 5) // ERROR_ACCESS_DENIED
+            {
+                throw new UnauthorizedAccessException();
+            }
+        }
+        else
+        {
+            throw new PlatformNotSupportedException();
+        }
+
+        throw new IOException();
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl, SetLastError = true)]
+    private delegate IntPtr LinuxSyscall(IntPtr number, Int32 sourceDirectory, [MarshalAs(UnmanagedType.LPUTF8Str)] String source,
+                                        Int32 targetDirectory, [MarshalAs(UnmanagedType.LPUTF8Str)] String target, UInt32 flags);
+
+    [DllImport("kernel32.dll", EntryPoint = "MoveFileExW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern Boolean MoveFileEx(String source, String target, UInt32 flags);
+
+    private String? GetReportedFileName(DownloadStationTask task, String expectedName)
+    {
+        var uri = task.Additional?.Detail?.Uri;
+
+        if (task.Id != _gid || task.Size <= 0 || uri != _uri ||
+            !String.IsNullOrWhiteSpace(task.StatusExtra?.ErrorDetail) ||
+            task.Additional?.Transfer is { SizeDownloaded: > 0 } transfer && transfer.SizeDownloaded != task.Size)
+        {
+            return null;
+        }
+
+        var name = task.Title == expectedName ? null : task.Title;
+
+        if (task.Additional?.File?.ToArray() is { Length: > 0 } files)
+        {
+            if (files is not [var file] || file == null || String.IsNullOrEmpty(file.Filename) ||
+                file.Size != task.Size || file.SizeDownloaded != task.Size)
+            {
+                return null;
+            }
+
+            if (file.Filename != expectedName)
+            {
+                if (!String.IsNullOrEmpty(name) && name != file.Filename)
+                {
+                    return null;
+                }
+
+                name = file.Filename;
+            }
+        }
+
+        if (String.IsNullOrEmpty(name) || !IsSafeFileName(name) || name.Length != expectedName.Length)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (name[i] != expectedName[i] && name[i] != NormalizeCharacter(expectedName[i]))
+            {
+                return null;
+            }
+        }
+
+        return name;
+    }
+
+    private static Boolean CouldClaimFile(DownloadStationTask task, String destination, String normalizedName)
+    {
+        var otherDestination = NormalizeDestination(task.Additional?.Detail?.Destination);
+
+        if (otherDestination != null && !String.Equals(otherDestination, destination, StringComparison.OrdinalIgnoreCase) &&
+            (IsHttpTask(task) || !destination.StartsWith(otherDestination + '/', StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        var files = task.Additional?.File?.Select(file => file?.Filename).ToArray();
+
+        if (!IsHttpTask(task) && (files == null || files.Length == 0 || files.Any(String.IsNullOrWhiteSpace)))
+        {
+            return true;
+        }
+
+        var names = (files ?? []).Append(task.Title);
+        var basenames = names.Where(name => !String.IsNullOrWhiteSpace(name))
+                             .Select(name => name!.Split('/', '\\')[^1])
+                             .ToArray();
+
+        // A competing task can still be writing, or may not report its final size yet.
+        return basenames.Length == 0 || basenames.Any(name =>
+            String.Equals(NormalizeName(name), normalizedName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private Boolean HasLinkedDirectory(String folder)
+    {
+        for (var directory = _fileSystem.DirectoryInfo.New(folder); directory != null; directory = directory.Parent)
+        {
+            if ((directory.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private String? CheckSource(String folder, String source, Int64 size, out Boolean ready)
+    {
+        ready = false;
+
+        if (HasLinkedDirectory(folder))
+        {
+            return "The local download directory or one of its parents is a symbolic link or reparse point.";
+        }
+
+        var file = _fileSystem.FileInfo.New(source);
+
+        if (!file.Exists)
+        {
+            return null;
+        }
+
+        if ((file.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+        {
+            return "The reported source is not a regular file.";
+        }
+
+        ready = file.Length == size;
+
+        return ready ? null : "The reported source does not have the exact task size.";
+    }
+
+    private static String? NormalizeDestination(String? path)
+    {
+        var value = path?.Replace('\\', '/').Trim('/');
+
+        return String.IsNullOrEmpty(value) || value.Split('/').Any(part => !IsSafeFileName(part)) ? null : value;
+    }
+
+    private static Boolean IsSafeFileName(String name) =>
+        !String.IsNullOrWhiteSpace(name) && !name.EndsWith('.') && !name.EndsWith(' ') &&
+        !name.Any(c => Char.IsControl(c) || "<>:\"/\\|?*".Contains(c)) &&
+        !IsWindowsDeviceName(name.Split('.')[0].TrimEnd().ToUpperInvariant());
+
+    private static Boolean IsWindowsDeviceName(String stem) =>
+        stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" ||
+        stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) &&
+        "123456789¹²³".Contains(stem[3]);
+
+    private static Char NormalizeCharacter(Char c) => c is ' ' or '(' or ')' or '[' or ']' ? '_' : c;
+
+    private static String NormalizeName(String name) => new(name.Select(NormalizeCharacter).ToArray());
 
     private async Task<DownloadStationTask?> GetTask()
     {
