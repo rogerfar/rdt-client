@@ -3,8 +3,7 @@ using RdtClient.Data.Models.Data;
 using RdtClient.Service.Helpers;
 using RdtClient.Service.Services.DebridClients;
 using SharpCompress.Archives;
-using SharpCompress.Archives.Rar;
-using SharpCompress.Archives.Zip;
+using SharpCompress.Common;
 
 namespace RdtClient.Service.Services;
 
@@ -17,20 +16,20 @@ public class UnpackClient(Download download, String destinationPath)
 
     public String? Error { get; private set; }
 
-    private Int64 _bytesTotal;
-    private Int64 _bytesDone;
+    public Int32 Progess { get; private set; }
+
+    private volatile ExtractionProgressTracker? _tracker;
 
     /// <summary>
     ///     Uncompressed size of the archive being extracted, 0 until it is opened.
     /// </summary>
-    public Int64 BytesTotal => Interlocked.Read(ref _bytesTotal);
+    public Int64 BytesTotal => _tracker?.TotalBytes ?? 0;
 
-    public Int64 BytesDone => Interlocked.Read(ref _bytesDone);
+    public Int64 BytesDone => _tracker?.BytesDone ?? 0;
 
     public void Start()
     {
-        Interlocked.Exchange(ref _bytesTotal, 0);
-        Interlocked.Exchange(ref _bytesDone, 0);
+        Progess = 0;
 
         try
         {
@@ -142,122 +141,47 @@ public class UnpackClient(Download download, String destinationPath)
     {
         await using Stream stream = File.OpenRead(filePath);
 
-        var extension = Path.GetExtension(filePath);
+        using var archive = ArchiveFactory.OpenArchive(stream);
 
-        IArchive archive;
-
-        if (extension == ".zip")
-        {
-            archive = ZipArchive.Open(stream);
-        }
-        else
-        {
-            archive = RarArchive.Open(stream);
-        }
-
-        var entries = archive.Entries
-                             .Where(entry => !entry.IsDirectory)
-                             .Select(m => m.Key!)
-                             .ToList();
-
-        archive.Dispose();
-
-        return entries;
+        return archive.Entries
+                      .Where(entry => !entry.IsDirectory)
+                      .Select(m => m.Key!)
+                      .ToList();
     }
 
     private List<String> Extract(String filePath, String extractPath, CancellationToken cancellationToken)
     {
-        var parts = ArchiveFactory.GetFileParts(filePath).ToList();
+        var parts = ArchiveFactory.GetFileParts(filePath).Select(m => new FileInfo(m)).ToList();
 
-        var fi = parts.Select(m => new FileInfo(m));
-
-        var extension = Path.GetExtension(filePath);
-
-        using IArchive archive = extension == ".zip" ? ZipArchive.Open(fi) : RarArchive.Open(fi);
-
-        // Extract entry by entry through a counting stream: the library's ExtractToDirectory only reports progress once
-        // per file, as a 0-1 fraction, so a release that is a single big video showed 0% until it was done.
-        Interlocked.Exchange(ref _bytesTotal, archive.TotalUncompressSize);
-        Interlocked.Exchange(ref _bytesDone, 0);
-
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(extractPath));
-
-        foreach (var entry in archive.Entries)
+        using (var archive = ArchiveFactory.OpenArchive(parts))
         {
+            var totalBytes = archive.Entries.Where(m => !m.IsDirectory).Sum(m => m.Size);
+
+            var tracker = new ExtractionProgressTracker(totalBytes);
+
+            _tracker = tracker;
+
+            tracker.Changed += percentage =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Progess = percentage;
+            };
+
+            var options = new ExtractionOptions
+            {
+                ExtractFullPath = true,
+                Overwrite = true
+            };
+
             cancellationToken.ThrowIfCancellationRequested();
 
-            var path = Path.GetFullPath(Path.Combine(root, entry.Key ?? throw new("Archive entry without a name")));
+            archive.WriteToDirectory(extractPath, options, tracker);
 
-            if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            {
-                throw new($"Archive entry {entry.Key} points outside the download folder");
-            }
-
-            if (entry.IsDirectory)
-            {
-                Directory.CreateDirectory(path);
-
-                continue;
-            }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-
-            using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
-            using var counting = new CountingStream(file, count => Interlocked.Add(ref _bytesDone, count), cancellationToken);
-            entry.WriteTo(counting);
+            tracker.Complete();
         }
 
         GC.Collect();
 
-        return parts;
-    }
-
-    /// <summary>
-    ///     Write-only pass-through that reports the bytes written and stops the extraction when it is cancelled.
-    /// </summary>
-    private sealed class CountingStream(Stream inner, Action<Int64> written, CancellationToken cancellationToken) : Stream
-    {
-        public override Boolean CanRead => false;
-        public override Boolean CanSeek => false;
-        public override Boolean CanWrite => true;
-        public override Int64 Length => throw new NotSupportedException();
-
-        public override Int64 Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Write(Byte[] buffer, Int32 offset, Int32 count)
-        {
-            Write(buffer.AsSpan(offset, count));
-        }
-
-        public override void Write(ReadOnlySpan<Byte> buffer)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            inner.Write(buffer);
-            written(buffer.Length);
-        }
-
-        public override void Flush()
-        {
-            inner.Flush();
-        }
-
-        public override Int32 Read(Byte[] buffer, Int32 offset, Int32 count)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override Int64 Seek(Int64 offset, SeekOrigin origin)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override void SetLength(Int64 value)
-        {
-            throw new NotSupportedException();
-        }
+        return parts.Select(m => m.FullName).ToList();
     }
 }
