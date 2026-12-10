@@ -716,7 +716,7 @@ public class TorrentRunner(
                     }
 
                     // Direct downloads are split into archive volumes; the first one can only be extracted once every part is on disk.
-                    if (isDdl &&torrent.Downloads.Any(m => m.DownloadId != download.DownloadId && m.DownloadFinished == null && m.Error == null))
+                    if (isDdl && torrent.Downloads.Any(m => m.DownloadId != download.DownloadId && m.DownloadFinished == null && m.Error == null))
                     {
                         Log($"Not starting unpack, waiting for the other archive volumes to finish downloading", download, torrent);
 

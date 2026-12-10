@@ -408,10 +408,6 @@ public static partial class DirectDownloadHelper
     }
 
     /// <summary>
-    ///     Resolves the host tie-break order: the UI setting, else the DDL_HOST_PREFERENCE environment variable, else the
-    ///     default. Entries may be names, domains or aliases ("nitroflare", "rapidgator.net", "rg.to").
-    /// </summary>
-    /// <summary>
     ///     The blacklisted hosts (<see cref="HostBlacklistEnvVar" />), normalized like the preference. The value overrides
     ///     the environment variable (tests).
     /// </summary>
@@ -424,6 +420,10 @@ public static partial class DirectDownloadHelper
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    ///     Resolves the host tie-break order: the UI setting, else the DDL_HOST_PREFERENCE environment variable, else the
+    ///     default. Entries may be names, domains or aliases ("nitroflare", "rapidgator.net", "rg.to").
+    /// </summary>
     public static IList<String> HostPreference(String? setting)
     {
         var value = new[] { setting, Environment.GetEnvironmentVariable(HostPreferenceEnvVar) }.FirstOrDefault(v => !String.IsNullOrWhiteSpace(v))
