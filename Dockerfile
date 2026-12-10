@@ -36,7 +36,7 @@ RUN \
    cd server && \
    dotnet restore --no-cache RdtClient.sln && \
    dotnet test && \
-   dotnet publish --no-restore -c Release -o out ; 
+   dotnet publish RdtClient.Web/RdtClient.Web.csproj --no-restore -c Release -o out ; 
 
 # Stage 3 - Build runtime image
 FROM ghcr.io/linuxserver/baseimage-alpine:3.20
