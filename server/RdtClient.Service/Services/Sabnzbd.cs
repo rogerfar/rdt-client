@@ -22,7 +22,17 @@ public class Sabnzbd(ILogger<Sabnzbd> logger, Torrents torrents, AppSettings app
                                       var rdProgress = Math.Clamp(t.RdProgress ?? 0.0, 0.0, 100.0) / 100.0;
                                       Double progress;
 
-                                      var dlStats = t.Downloads.Select(m => torrents.GetDownloadStats(m.DownloadId)).ToList();
+                                      // The runner only tracks running downloads; a finished one counts with its stored size,
+                                      // or progress would drop each time a part completes.
+                                      var dlStats = t.Downloads.Select(m =>
+                                                     {
+                                                         var stats = torrents.GetDownloadStats(m.DownloadId);
+
+                                                         return stats.BytesTotal == 0 && m.DownloadFinished != null && m.Size > 0
+                                                             ? (stats.Speed, BytesTotal: m.Size.Value, BytesDone: m.Size.Value)
+                                                             : stats;
+                                                     })
+                                                     .ToList();
 
                                       var dlBytesTotal = dlStats.Sum(m => m.BytesTotal);
                                       var dlBytesDone = dlStats.Sum(m => m.BytesDone);
@@ -129,7 +139,7 @@ public class Sabnzbd(ILogger<Sabnzbd> logger, Torrents torrents, AppSettings app
                                              path = Path.Combine(path, t.RdName);
                                          }
 
-                                         var historyBytesTotal = t.Downloads.Sum(d => d.BytesTotal);
+                                         var historyBytesTotal = t.Downloads.Sum(d => d.BytesTotal > 0 ? d.BytesTotal : d.Size ?? 0);
                                          var totalBytes = historyBytesTotal > 0 ? historyBytesTotal : t.RdSize ?? 0;
 
                                          return new SabnzbdHistorySlot

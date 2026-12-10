@@ -172,6 +172,11 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
 
     public async Task<String> Unrestrict(Torrent torrent, String link)
     {
+        return (await UnrestrictWithFileName(torrent, link)).Link;
+    }
+
+    public async Task<(String Link, String? FileName)> UnrestrictWithFileName(Torrent torrent, String link)
+    {
         var result = await allDebridNetClientFactory.GetClient().Links.DownloadLinkAsync(link);
 
         if (result.Link == null)
@@ -179,7 +184,7 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
             throw new("Invalid result link");
         }
 
-        return result.Link;
+        return (result.Link, result.Filename);
     }
 
     public async Task<Torrent> UpdateData(Torrent torrent, DebridClientTorrent? torrentClientTorrent)

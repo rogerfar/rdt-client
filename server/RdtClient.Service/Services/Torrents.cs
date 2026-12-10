@@ -41,6 +41,10 @@ public class Torrents(
 
     private static readonly SemaphoreSlim TorrentResetLock = new(1, 1);
 
+    // Adding links and switching hosts check the item's downloads, then replace them: two submissions at once would both
+    // see an empty item and add two link sets that download into the same file names.
+    private static readonly SemaphoreSlim DdlLinksLock = new(1, 1);
+
     private static readonly JsonSerializerOptions JsonSerializerOptions = new()
     {
         ReferenceHandler = ReferenceHandler.IgnoreCycles
@@ -259,6 +263,20 @@ public class Torrents(
 
     public virtual async Task<Int32> AddDdlLinks(Guid torrentId, String linksText)
     {
+        await DdlLinksLock.WaitAsync();
+
+        try
+        {
+            return await AddDdlLinksLocked(torrentId, linksText);
+        }
+        finally
+        {
+            DdlLinksLock.Release();
+        }
+    }
+
+    private async Task<Int32> AddDdlLinksLocked(Guid torrentId, String linksText)
+    {
         var torrent = await torrentData.GetById(torrentId) ?? throw new($"Torrent {torrentId} not found");
 
         if (torrent.Type != DownloadType.Ddl)
@@ -313,6 +331,20 @@ public class Torrents(
     /// </summary>
     public virtual async Task<String?> SwitchDdlHost(Guid torrentId)
     {
+        await DdlLinksLock.WaitAsync();
+
+        try
+        {
+            return await SwitchDdlHostLocked(torrentId);
+        }
+        finally
+        {
+            DdlLinksLock.Release();
+        }
+    }
+
+    private async Task<String?> SwitchDdlHostLocked(Guid torrentId)
+    {
         var torrent = await torrentData.GetById(torrentId);
 
         if (torrent?.Type != DownloadType.Ddl || String.IsNullOrWhiteSpace(torrent.DdlFallbackLinks) || torrent.Downloads.Any(m => m.DownloadStarted != null))
@@ -350,9 +382,18 @@ public class Torrents(
         return host;
     }
 
-    public async Task<String> UseLinkFileName(Guid downloadId, String unrestrictedLink, String restrictedLink)
+    public async Task<String> UseLinkFileName(Guid downloadId, String unrestrictedLink, String restrictedLink, String? providerFileName)
     {
-        var fileName = DirectDownloadHelper.FileNameFromLinks(unrestrictedLink, restrictedLink);
+        var fileName = DirectDownloadHelper.FileNameFromLinks(unrestrictedLink, restrictedLink, providerFileName);
+
+        if (fileName == null)
+        {
+            // No source names the file. A generic endpoint name ("dl") would be shared by every part and each would
+            // overwrite the last, so the part gets a name of its own.
+            fileName = $"{DirectDownloadHelper.FileNameFromLink(unrestrictedLink)}-{downloadId:N}";
+
+            logger.LogWarning("No file name found for {restrictedLink}, saving it as {fileName}", restrictedLink, fileName);
+        }
 
         await downloads.UpdateFileName(downloadId, fileName);
 
@@ -799,7 +840,7 @@ public class Torrents(
         }
     }
 
-    public async Task<String> UnrestrictLink(Guid downloadId)
+    public async Task<(String Link, String? FileName)> UnrestrictLink(Guid downloadId)
     {
         var download = await downloads.GetById(downloadId) ?? throw new($"Download with ID {downloadId} not found");
 
@@ -816,11 +857,11 @@ public class Torrents(
             }
         }
 
-        var unrestrictedLink = await DebridClient.Unrestrict(download.Torrent!, download.Path);
+        var (unrestrictedLink, fileName) = await DebridClient.UnrestrictWithFileName(download.Torrent!, download.Path);
 
         await downloads.UpdateUnrestrictedLink(downloadId, unrestrictedLink);
 
-        return unrestrictedLink;
+        return (unrestrictedLink, fileName);
     }
 
     private async Task<String?> TryRefreshDownloadPath(Download download)

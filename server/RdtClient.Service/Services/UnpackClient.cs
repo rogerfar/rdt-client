@@ -85,9 +85,11 @@ public class UnpackClient(Download download, String destinationPath)
                 }
             }
 
+            List<String> parts;
+
             if (extractPathTemp != null)
             {
-                Extract(filePath, extractPathTemp, cancellationToken);
+                parts = Extract(filePath, extractPathTemp, cancellationToken);
 
                 await FileHelper.Delete(filePath);
 
@@ -107,16 +109,17 @@ public class UnpackClient(Download download, String destinationPath)
             }
             else
             {
-                var parts = Extract(filePath, extractPath, cancellationToken);
+                parts = Extract(filePath, extractPath, cancellationToken);
 
                 await FileHelper.Delete(filePath);
+            }
 
-                if (_torrent.Type == DownloadType.Ddl)
+            // A direct download's other volumes (.part2.rar...) are separate downloads nothing else deletes.
+            if (_torrent.Type == DownloadType.Ddl)
+            {
+                foreach (var part in parts)
                 {
-                    foreach (var part in parts)
-                    {
-                        await FileHelper.Delete(part);
-                    }
+                    await FileHelper.Delete(part);
                 }
             }
 

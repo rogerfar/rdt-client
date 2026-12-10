@@ -542,13 +542,13 @@ public class TorrentRunner(
                         {
                             Log($"Unrestricting links", download, torrent);
 
-                            var downloadLink = await torrents.UnrestrictLink(download.DownloadId);
+                            var (downloadLink, providerFileName) = await torrents.UnrestrictLink(download.DownloadId);
                             download.Link = downloadLink;
 
                             if (download.FileName == null)
                             {
                                 var fileName = torrent.Type == DownloadType.Ddl
-                                    ? await torrents.UseLinkFileName(download.DownloadId, downloadLink, download.Path)
+                                    ? await torrents.UseLinkFileName(download.DownloadId, downloadLink, download.Path, providerFileName)
                                     : await torrents.RetrieveFileName(download.DownloadId);
 
                                 download.FileName = fileName;

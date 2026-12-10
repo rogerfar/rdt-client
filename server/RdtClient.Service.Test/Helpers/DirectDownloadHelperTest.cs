@@ -254,10 +254,30 @@ public class DirectDownloadHelperTest
     [InlineData("https://df4ea4.debrid.it/dl?file=5h1lxtq4a20a36be41d9816", "https://rapidgator.net/file/a63f/tracker.2024.s04e09.2160p.web.h265-glhf.mkv", "tracker.2024.s04e09.2160p.web.h265-glhf.mkv")]
     [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://rapidgator.net/file/a/Show.S01E01.part2.rar.html", "Show.S01E01.part2.rar")]
     [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://nitroflare.com/view/ABC/Show.S01E01.mkv", "Show.S01E01.mkv")]
-    [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://host.example/download/1234", "dl")]
-    public void FileNameFromLinks_FallsBackToTheHosterNameWhenTheDebridLinkHasNone(String unrestricted, String restricted, String expected)
+    [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://host.example/download/1234", null)]
+    [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://1fichier.com/?abc123", null)]
+    public void FileNameFromLinks_FallsBackToTheHosterNameWhenTheDebridLinkHasNone(String unrestricted, String restricted, String? expected)
     {
         Assert.Equal(expected, DirectDownloadHelper.FileNameFromLinks(unrestricted, restricted));
+    }
+
+    [Theory]
+    [InlineData("Show.S01E01.part1.rar", "Show.S01E01.part1.rar")]
+    [InlineData("../evil/Show.S01E01.mkv", "Show.S01E01.mkv")]
+    [InlineData("noextension", "other.part1.rar")]
+    [InlineData(null, "other.part1.rar")]
+    public void FileNameFromLinks_PrefersTheNameTheDebridServiceReports(String? provider, String expected)
+    {
+        Assert.Equal(expected, DirectDownloadHelper.FileNameFromLinks("https://df4ea4.debrid.it/dl?file=5h1", "https://1fichier.com/other.part1.rar", provider));
+    }
+
+    [Fact]
+    public void Hash_MatchesTheStandInNormalizationOfThePostUrl()
+    {
+        var standIn = DirectDownloadHelper.ParseStandIn(StandInNzb("https://DDL-Site.example:443/post/", "Show"))!;
+
+        Assert.Equal(DirectDownloadHelper.Hash(standIn.PostUrl), DirectDownloadHelper.Hash("https://DDL-Site.example:443/post/"));
+        Assert.Equal(DirectDownloadHelper.Hash("https://ddl-site.example/post/"), DirectDownloadHelper.Hash("https://DDL-Site.example/post/"));
     }
 
     [Fact]

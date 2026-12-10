@@ -25,6 +25,15 @@ public interface IDebridClient
 
     Task Delete(Torrent torrent);
     Task<String> Unrestrict(Torrent torrent, String link);
+
+    /// <summary>
+    ///     Like <see cref="Unrestrict" />, plus the file name when the provider reports one. Direct downloads need it when
+    ///     neither the unrestricted nor the hoster link carries a name.
+    /// </summary>
+    async Task<(String Link, String? FileName)> UnrestrictWithFileName(Torrent torrent, String link)
+    {
+        return (await Unrestrict(torrent, link), null);
+    }
     Task<Torrent> UpdateData(Torrent torrent, DebridClientTorrent? torrentClientTorrent);
     Task<IList<DownloadInfo>?> GetDownloadInfos(Torrent torrent);
 

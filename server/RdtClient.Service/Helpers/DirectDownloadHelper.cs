@@ -94,9 +94,22 @@ public static partial class DirectDownloadHelper
         return new(postUri.ToString(), title, Meta(MetaSource));
     }
 
+    private static String NormalizePostUrl(String postUrl)
+    {
+        var trimmed = postUrl.Trim();
+
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri.ToString()
+            : trimmed;
+    }
+
+    /// <summary>
+    ///     The item hash of a post URL. HTTP(S) URLs are normalized the way <see cref="ParseStandIn" /> stores them (lowercase
+    ///     host, default port dropped), so the API finds an item whatever casing the caller sends.
+    /// </summary>
     public static String Hash(String postUrl)
     {
-        var bytes = SHA1.HashData(Encoding.UTF8.GetBytes(postUrl.Trim()));
+        var bytes = SHA1.HashData(Encoding.UTF8.GetBytes(NormalizePostUrl(postUrl)));
 
         return Convert.ToHexString(bytes).ToLowerInvariant();
     }
@@ -331,17 +344,33 @@ public static partial class DirectDownloadHelper
     }
 
     /// <summary>
-    ///     The file name for a direct download: the unrestricted link's last segment, unless it carries none (AllDebrid's
-    ///     links became ".../dl?file=&lt;id&gt;" in December 2026, which named every file "dl"). Then the hoster link's,
-    ///     without the ".html" some hosts append (rapidgator ".../name.mkv.html").
+    ///     The file name for a direct download, from the first source that gives one with an extension: the name the debrid
+    ///     service reports, the unrestricted link's last segment, then the hoster link's without the ".html" some hosts append
+    ///     (rapidgator ".../name.mkv.html"). AllDebrid's links became ".../dl?file=&lt;id&gt;" in December 2026, which named
+    ///     every file "dl". Returns null when no source has a usable name.
     /// </summary>
-    public static String FileNameFromLinks(String unrestrictedLink, String restrictedLink)
+    public static String? FileNameFromLinks(String unrestrictedLink, String restrictedLink, String? providerFileName = null)
     {
+        if (!String.IsNullOrWhiteSpace(providerFileName))
+        {
+            var providerName = FileHelper.RemoveInvalidFileNameChars(Path.GetFileName(providerFileName.Trim()));
+
+            if (Path.HasExtension(providerName))
+            {
+                return providerName;
+            }
+        }
+
         var name = FileNameFromLink(unrestrictedLink);
 
-        if (Path.HasExtension(name) || !Uri.IsWellFormedUriString(restrictedLink, UriKind.Absolute))
+        if (Path.HasExtension(name))
         {
             return name;
+        }
+
+        if (!Uri.IsWellFormedUriString(restrictedLink, UriKind.Absolute))
+        {
+            return null;
         }
 
         var hostName = FileNameFromLink(restrictedLink);
@@ -351,7 +380,7 @@ public static partial class DirectDownloadHelper
             hostName = hostName[..^5];
         }
 
-        return Path.HasExtension(hostName) ? hostName : name;
+        return Path.HasExtension(hostName) ? hostName : null;
     }
 
     public static async Task NotifyWaiting(String? webhookUrl, String title, String postUrl)
