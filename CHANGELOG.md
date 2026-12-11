@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Added a "Share download speed across all downloads" setting for the Bezzad downloader. When enabled, the download speed limit is a total for all active downloads, split evenly between them and rebalanced as downloads start, pause and finish. The navbar speed limit menu has a Per download / Total toggle for it and shows the current mode next to the limit.
+
 ## [2.0.144] - 2026-12-10
 ### Fixed
 - Fixed Debrid-Link torrents with status 8 (seeding, finished) showing "Debrid error: 8" instead of being treated as finished.
