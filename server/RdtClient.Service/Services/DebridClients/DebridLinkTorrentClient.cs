@@ -210,6 +210,7 @@ public class DebridLinkClient(ILogger<DebridLinkClient> logger, IHttpClientFacto
                         .Select(m => new DownloadInfo
                         {
                             RestrictedLink = m.DownloadLink!,
+                            ProviderPath = m.Path,
                             FileName = Path.GetFileName(m.Path)
                         })
                         .ToList();

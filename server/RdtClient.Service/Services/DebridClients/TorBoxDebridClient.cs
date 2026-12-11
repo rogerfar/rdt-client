@@ -370,6 +370,7 @@ public class TorBoxDebridClient(
         return downloadableFiles.Select(file => new DownloadInfo
                                 {
                                     RestrictedLink = $"https://torbox.app/fakedl/{id}/{file.Id}",
+                                    ProviderPath = file.Path,
                                     FileName = Path.GetFileName(file.Path)
                                 })
                                 .ToList();

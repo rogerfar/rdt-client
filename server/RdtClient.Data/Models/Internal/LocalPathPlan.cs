@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using RdtClient.Data.Enums;
 
 namespace RdtClient.Data.Models.Internal;
@@ -25,4 +26,7 @@ public class LocalPathFile
 {
     public String RelativePath { get; set; } = "";
     public String OriginalFileName { get; set; } = "";
+    // Frozen with the assignment. Older plans without this field retain their saved destinations.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public String? ProviderPath { get; set; }
 }

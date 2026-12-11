@@ -68,6 +68,8 @@ public class LocalPathPlanDataTests : IAsyncLifetime
 
             await migrator.MigrateAsync(LocalPathMigration);
             Assert.Contains(LocalPathMigration, await migrationContext.Database.GetAppliedMigrationsAsync());
+            // The current model may include later additive download metadata columns.
+            await migrator.MigrateAsync();
         }
 
         await using var readContext = CreateContext();

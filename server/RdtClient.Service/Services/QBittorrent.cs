@@ -539,19 +539,22 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
             return providerPath;
         }
 
-        static String BaseName(String path) => path.Replace('\\', '/').Split('/').Last();
-
-        var originalFileName = BaseName(providerPath);
-
-        // Do not guess when two provider subdirectories contain the same filename.
-        if (torrent.Files.Count(file => BaseName(file.Path).Equals(originalFileName, StringComparison.OrdinalIgnoreCase)) != 1)
+        var matches = plan.Files.Where(assignment =>
         {
-            return providerPath;
-        }
-
-        var matches = plan.Files.Values
-                          .Where(file => file.OriginalFileName.Equals(originalFileName, StringComparison.OrdinalIgnoreCase))
-                          .ToList();
+            var sourcePath = assignment.Value.ProviderPath;
+            if (sourcePath == null)
+            {
+                // Older frozen plans have no source identity. Recover it only from a
+                // uniquely matched download; never change the saved destination.
+                var download = torrent.Downloads.SingleOrDefault(item => item.DownloadId == assignment.Key);
+                if (download != null)
+                {
+                    sourcePath = ProviderFileIdentity.ResolvePath(torrent, download);
+                }
+                sourcePath ??= ProviderFileIdentity.ResolvePathByFileName(torrent, assignment.Value.OriginalFileName);
+            }
+            return sourcePath != null && ProviderFileIdentity.PathEquals(sourcePath, providerPath);
+        }).Select(assignment => assignment.Value).ToList();
 
         return matches.Count == 1 ? matches[0].RelativePath.Replace('\\', '/') : providerPath;
     }

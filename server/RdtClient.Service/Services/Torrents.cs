@@ -725,6 +725,14 @@ public class Torrents(
             return null;
         }
 
+        // Plans also record the source identity for downloads that predate the nullable
+        // download column. Use it without changing their frozen destination on retry.
+        var plan = LocalPathHelper.GetPlan(download.Torrent);
+        if (download.ProviderPath == null && plan != null)
+        {
+            download.ProviderPath = plan.Files.GetValueOrDefault(download.DownloadId)?.ProviderPath
+                                    ?? ProviderFileIdentity.ResolvePath(download.Torrent, download);
+        }
         var matched = DownloadLinkMatcher.Match(downloadInfos, download);
 
         if (matched == null)

@@ -56,6 +56,12 @@ public static class LocalPathHelper
         var plan = GetPlan(torrent);
         if (plan?.Files.ContainsKey(download.DownloadId) == true)
         {
+            var assignedProviderPath = plan.Files[download.DownloadId].ProviderPath;
+            if (assignedProviderPath != null && download.ProviderPath != null &&
+                !ProviderFileIdentity.PathEquals(assignedProviderPath, download.ProviderPath))
+            {
+                throw new InvalidOperationException("The provider file identity changed for an assigned download. Refusing to reuse another file's local path.");
+            }
             if (plan.Client != torrent.DownloadClient)
             {
                 throw new InvalidOperationException("This job already owns a local path for a different downloader. Finish or remove it before changing downloader.");
@@ -88,6 +94,9 @@ public static class LocalPathHelper
         }
 
         ValidateComponent(originalName);
+        var providerPath = ProviderFileIdentity.ResolvePath(torrent, download)
+                           ?? throw new InvalidOperationException("Cannot uniquely identify this download in the provider file inventory. Refusing to guess its parent directory.");
+        ValidateRelative(providerPath);
         var strip = (torrent.LocalPathOptions & StripIndexerPrefix) != 0;
         var fileName = CleanComponent(strip ? IndexerPrefix.Replace(originalName, "") : originalName);
         var flat = (torrent.LocalPathOptions & FlattenSingleFile) != 0 && torrent.Files.Count == 1 && torrent.Downloads.Count == 1;
@@ -134,7 +143,7 @@ public static class LocalPathHelper
             throw new InvalidOperationException("A single-file job gained another file. Refusing to share its assigned flat path.");
         }
 
-        var nestedName = plan.Directory == null ? fileName : GetNestedPath(torrent, download, strip);
+        var nestedName = plan.Directory == null ? fileName : GetNestedPath(torrent, providerPath, strip);
         var subDirectory = RelativeParent(nestedName);
         var leaf = LastComponent(nestedName);
         if (plan.Version >= 2 && plan.Directory != null)
@@ -158,7 +167,7 @@ public static class LocalPathHelper
             candidateFile = Fit(AddSuffix(leaf, download.DownloadId, attempt, true), budgetForFile, $"{download.DownloadId:N}-{attempt}", true);
         }
 
-        plan.Files.Add(download.DownloadId, new() { RelativePath = relativePath, OriginalFileName = originalName });
+        plan.Files.Add(download.DownloadId, new() { RelativePath = relativePath, OriginalFileName = originalName, ProviderPath = providerPath });
         ValidatePlan(plan);
         return plan;
     }
@@ -250,13 +259,6 @@ public static class LocalPathHelper
     {
         if (!String.Equals(fs.File.ReadAllText(marker), id.ToString("N"), StringComparison.Ordinal))
             throw new IOException("The download path belongs to another job. Refusing to overwrite or delete it.");
-    }
-
-    private static String GetNestedPath(Torrent torrent, Download download, Boolean strip)
-    {
-        var originalName = download.FileName ?? DownloadHelper.GetFileName(download)!;
-        var matches = torrent.Files.Where(f => LastComponent(f.Path) == originalName).ToList();
-        return GetNestedPath(torrent, matches.Count == 1 ? matches[0].Path : originalName, strip);
     }
 
     private static String GetNestedPath(Torrent torrent, String providerPath, Boolean strip)

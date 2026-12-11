@@ -243,6 +243,9 @@ namespace RdtClient.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ProviderPath")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RemoteId")
                         .HasColumnType("TEXT");
 
