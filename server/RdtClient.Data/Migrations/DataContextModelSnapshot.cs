@@ -243,6 +243,9 @@ namespace RdtClient.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ProviderPath")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RemoteId")
                         .HasColumnType("TEXT");
 
@@ -348,6 +351,12 @@ namespace RdtClient.Data.Migrations
 
                     b.Property<int>("Lifetime")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int>("LocalPathOptions")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LocalPathPlan")
+                        .HasColumnType("TEXT");
 
                     b.Property<int?>("Priority")
                         .HasColumnType("INTEGER");

@@ -8,6 +8,12 @@ public static class DownloadHelper
 {
     public static String? GetDownloadPath(String downloadPath, Torrent torrent, Download download, IFileSystem? fileSystem = null)
     {
+        var plan = LocalPathHelper.GetPlan(torrent);
+        if (plan != null)
+        {
+            return LocalPathHelper.GetFilePath(plan, download.DownloadId);
+        }
+
         var fileUrl = download.Link;
 
         if (String.IsNullOrWhiteSpace(fileUrl) || torrent.RdName == null)
@@ -61,6 +67,12 @@ public static class DownloadHelper
 
     public static String? GetDownloadPath(Torrent torrent, Download download)
     {
+        var plan = LocalPathHelper.GetPlan(torrent);
+        if (plan != null)
+        {
+            return plan.Files[download.DownloadId].RelativePath;
+        }
+
         var fileUrl = download.Link;
 
         if (String.IsNullOrWhiteSpace(fileUrl) || torrent.RdName == null)

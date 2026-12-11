@@ -1,7 +1,9 @@
 ﻿using Microsoft.Extensions.Logging;
 using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
+using RdtClient.Data.Models.Internal;
 using RdtClient.Data.Models.QBittorrent;
+using RdtClient.Service.Helpers;
 
 namespace RdtClient.Service.Services;
 
@@ -204,8 +206,14 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
             }
 
             var torrentPath = downloadPath;
+            var localPathPlan = LocalPathHelper.GetPlan(torrent);
 
-            if (!String.IsNullOrWhiteSpace(torrent.RdName))
+            if (localPathPlan != null)
+            {
+                downloadPath = localPathPlan.MappedRoot;
+                torrentPath = LocalPathHelper.GetMappedContentPath(localPathPlan);
+            }
+            else if (!String.IsNullOrWhiteSpace(torrent.RdName))
             {
                 // Alldebrid stores single file torrents at the root folder.
                 if (torrent.ClientKind == Provider.AllDebrid && torrent.Files.Count == 1)
@@ -509,18 +517,46 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
         }
 
         var progress = torrent.Completed.HasValue || torrent.RdStatus == TorrentStatus.Finished ? 1f : 0f;
+        var localPathPlan = LocalPathHelper.GetPlan(torrent);
 
         return torrent.Files
                       .Select((file, index) => new TorrentFileItem
                       {
                           Index = index,
-                          Name = file.Path,
+                          Name = GetLocalFileName(torrent, localPathPlan, file.Path),
                           Size = file.Bytes,
                           Progress = file.Selected ? progress : 0f,
                           Priority = file.Selected ? 1 : 0,
                           IsSeed = false
                       })
                       .ToList();
+    }
+
+    private static String GetLocalFileName(Torrent torrent, LocalPathPlan? plan, String providerPath)
+    {
+        if (plan == null)
+        {
+            return providerPath;
+        }
+
+        var matches = plan.Files.Where(assignment =>
+        {
+            var sourcePath = assignment.Value.ProviderPath;
+            if (sourcePath == null)
+            {
+                // Older frozen plans have no source identity. Recover it only from a
+                // uniquely matched download; never change the saved destination.
+                var download = torrent.Downloads.SingleOrDefault(item => item.DownloadId == assignment.Key);
+                if (download != null)
+                {
+                    sourcePath = ProviderFileIdentity.ResolvePath(torrent, download);
+                }
+                sourcePath ??= ProviderFileIdentity.ResolvePathByFileName(torrent, assignment.Value.OriginalFileName);
+            }
+            return sourcePath != null && ProviderFileIdentity.PathEquals(sourcePath, providerPath);
+        }).Select(assignment => assignment.Value).ToList();
+
+        return matches.Count == 1 ? matches[0].RelativePath.Replace('\\', '/') : providerPath;
     }
 
     public async Task<TorrentProperties?> TorrentProperties(String hash)
@@ -537,6 +573,13 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
         if (!String.IsNullOrWhiteSpace(torrent.Category))
         {
             savePath = Path.Combine(savePath, torrent.Category);
+        }
+
+        var localPathPlan = LocalPathHelper.GetPlan(torrent);
+
+        if (localPathPlan != null)
+        {
+            savePath = localPathPlan.MappedRoot;
         }
 
         var bytesDone = torrent.RdProgress;

@@ -18,6 +18,14 @@ public static class DownloadLinkMatcher
             return null;
         }
 
+        if (!String.IsNullOrWhiteSpace(download.ProviderPath) && infos.Any(info => !String.IsNullOrWhiteSpace(info.ProviderPath)))
+        {
+            // A refreshed URL can still belong to the same file. The provider path is
+            // authoritative when supplied; never replace it with a sibling's basename.
+            return SingleOrNull(infos.Where(info => !String.IsNullOrWhiteSpace(info.ProviderPath) &&
+                                                   ProviderFileIdentity.PathEquals(info.ProviderPath, download.ProviderPath)).ToList());
+        }
+
         var sameLink = infos.FirstOrDefault(i => String.Equals(i.RestrictedLink, download.Path, StringComparison.Ordinal));
 
         if (sameLink != null)
@@ -25,8 +33,21 @@ public static class DownloadLinkMatcher
             return sameLink;
         }
 
+        if (!String.IsNullOrWhiteSpace(download.ProviderPath))
+        {
+            // A known source cannot be replaced by an unidentified refreshed link (or
+            // a whole-torrent ZIP) merely because it is the only link in the response.
+            return null;
+        }
+
         if (!String.IsNullOrWhiteSpace(download.FileName))
         {
+            var exactFileName = infos.Where(info => String.Equals(info.FileName, download.FileName, StringComparison.Ordinal)).ToList();
+            if (exactFileName.Count > 0)
+            {
+                return SingleOrNull(exactFileName);
+            }
+
             var byFileName = infos.Where(i => !String.IsNullOrWhiteSpace(i.FileName) &&
                                               String.Equals(i.FileName, download.FileName, StringComparison.OrdinalIgnoreCase))
                                   .ToList();

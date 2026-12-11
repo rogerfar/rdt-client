@@ -41,6 +41,9 @@ public class Torrents(
 
     private static readonly SemaphoreSlim TorrentResetLock = new(1, 1);
 
+    // Path reservations are shared across torrents, not just downloads within one torrent.
+    private static readonly SemaphoreSlim LocalPathLock = new(1, 1);
+
     private static readonly JsonSerializerOptions JsonSerializerOptions = new()
     {
         ReferenceHandler = ReferenceHandler.IgnoreCycles
@@ -85,6 +88,54 @@ public class Torrents(
         }
 
         return torrent;
+    }
+
+    public virtual async Task PrepareLocalPath(Torrent torrent, Download download)
+    {
+        if (torrent.LocalPathOptions == 0 && String.IsNullOrWhiteSpace(torrent.LocalPathPlan))
+        {
+            return;
+        }
+
+        await LocalPathLock.WaitAsync();
+
+        try
+        {
+            // Another download from this torrent may have reserved its path since the runner's snapshot.
+            var current = await torrentData.GetById(torrent.TorrentId)
+                          ?? throw new InvalidOperationException("Cannot prepare a local path for a deleted torrent.");
+
+            torrent.LocalPathOptions = current.LocalPathOptions;
+            torrent.LocalPathPlan = current.LocalPathPlan;
+
+            var plan = LocalPathHelper.CreateOrExtendPlan(torrent,
+                                                         download,
+                                                         settings.Current.DownloadClient,
+                                                         await torrentData.Get(),
+                                                         fileSystem);
+
+            if (plan == null)
+            {
+                // Unsupported downloaders/archives keep their original layout. Persist this decision
+                // so a missing plan cannot later be mistaken for an unclaimed managed download.
+                await torrentData.UseLegacyLocalPaths(torrent.TorrentId);
+                torrent.LocalPathOptions = 0;
+                return;
+            }
+
+            var serializedPlan = LocalPathHelper.SerializePlan(plan);
+
+            if (!String.Equals(serializedPlan, torrent.LocalPathPlan, StringComparison.Ordinal))
+            {
+                // Persist the ownership claim before any downloader creates or replaces a file.
+                await torrentData.UpdateLocalPathPlan(torrent.TorrentId, serializedPlan);
+                torrent.LocalPathPlan = serializedPlan;
+            }
+        }
+        finally
+        {
+            LocalPathLock.Release();
+        }
     }
 
     public async Task UpdateCategory(String hash, String? category)
@@ -525,6 +576,8 @@ public class Torrents(
             return;
         }
 
+        var localPathPlan = LocalPathHelper.GetPlan(torrent);
+
         Log($"Deleting", torrent);
 
         await UpdateComplete(torrentId, "Torrent deleted", DateTimeOffset.UtcNow, false);
@@ -568,6 +621,14 @@ public class Torrents(
             }
         }
 
+        if (deleteLocalFiles && localPathPlan != null)
+        {
+            // Retain the persisted ownership plan if cleanup refuses an unowned/reparse path
+            // or encounters an I/O error, so the failed cleanup can be retried safely.
+            Log("Deleting files owned by the saved local path plan", torrent);
+            LocalPathHelper.DeleteFiles(localPathPlan, fileSystem);
+        }
+
         if (deleteData)
         {
             Log($"Deleting RdtClient data", torrent);
@@ -589,7 +650,7 @@ public class Torrents(
             }
         }
 
-        if (deleteLocalFiles && !String.IsNullOrWhiteSpace(torrent.RdName))
+        if (deleteLocalFiles && localPathPlan == null && torrent.LocalPathOptions == 0 && !String.IsNullOrWhiteSpace(torrent.RdName))
         {
             var downloadPath = DownloadPath(torrent, settings.Current);
             downloadPath = Path.Combine(downloadPath, torrent.RdName);
@@ -664,6 +725,14 @@ public class Torrents(
             return null;
         }
 
+        // Plans also record the source identity for downloads that predate the nullable
+        // download column. Use it without changing their frozen destination on retry.
+        var plan = LocalPathHelper.GetPlan(download.Torrent);
+        if (download.ProviderPath == null && plan != null)
+        {
+            download.ProviderPath = plan.Files.GetValueOrDefault(download.DownloadId)?.ProviderPath
+                                    ?? ProviderFileIdentity.ResolvePath(download.Torrent, download);
+        }
         var matched = DownloadLinkMatcher.Match(downloadInfos, download);
 
         if (matched == null)
@@ -799,6 +868,7 @@ public class Torrents(
                     {
                         Category = settings.Current.Provider.Default.Category,
                         DownloadClient = settings.Current.DownloadClient.Client,
+                        LocalPathOptions = LocalPathHelper.GetOptions(settings.Current.DownloadClient),
                         DownloadAction =
                             settings.Current.Provider.Default.OnlyDownloadAvailableFiles ? TorrentDownloadAction.DownloadAvailableFiles : TorrentDownloadAction.DownloadAll,
                         HostDownloadAction = settings.Current.Provider.Default.HostDownloadAction,
@@ -960,15 +1030,22 @@ public class Torrents(
             await Task.Delay(100);
         }
 
-        var downloadPath = DownloadPath(download.Torrent!, settings.Current);
+        var localPathPlan = LocalPathHelper.GetPlan(download.Torrent!);
 
-        var filePath = DownloadHelper.GetDownloadPath(downloadPath, download.Torrent!, download);
-
-        if (filePath != null)
+        if (localPathPlan != null)
         {
-            Log($"Deleting {filePath}", download, download.Torrent);
+            LocalPathHelper.DeleteFiles(localPathPlan, fileSystem, download.DownloadId);
+        }
+        else if (download.Torrent!.LocalPathOptions == 0)
+        {
+            var downloadPath = DownloadPath(download.Torrent!, settings.Current);
+            var filePath = DownloadHelper.GetDownloadPath(downloadPath, download.Torrent!, download);
 
-            await FileHelper.Delete(filePath);
+            if (filePath != null)
+            {
+                Log($"Deleting {filePath}", download, download.Torrent);
+                await FileHelper.Delete(filePath);
+            }
         }
 
         Log($"Resetting", download, download.Torrent);
@@ -1096,6 +1173,9 @@ public class Torrents(
             return existingTorrent;
         }
 
+        torrent.LocalPathOptions = LocalPathHelper.GetOptions(settings.Current.DownloadClient);
+        torrent.LocalPathPlan = null;
+
         var newTorrent = await torrentData.Add(null,
                                                infoHash,
                                                fileOrMagnetContents,
@@ -1130,16 +1210,29 @@ public class Torrents(
 
         Log($"Parsing external program {fileName} with arguments {arguments}", torrent);
 
-        var downloadPath = DownloadPath(torrent, runSettings);
-        var torrentPath = Path.Combine(downloadPath, torrent.RdName ?? "Unknown");
+        var localPathPlan = LocalPathHelper.GetPlan(torrent);
+        String downloadPath;
+        String torrentPath;
+        String filePath;
 
-        var filePath = torrentPath;
-
-        var files = fileSystem.Directory.GetFiles(filePath);
-
-        if (files.Length == 1)
+        if (localPathPlan != null)
         {
-            filePath = Path.Combine(torrentPath, files[0]);
+            downloadPath = localPathPlan.DownloadRoot;
+            filePath = LocalPathHelper.GetContentPath(localPathPlan);
+            torrentPath = localPathPlan.Directory == null ? downloadPath : filePath;
+        }
+        else
+        {
+            downloadPath = DownloadPath(torrent, runSettings);
+            torrentPath = Path.Combine(downloadPath, torrent.RdName ?? "Unknown");
+            filePath = torrentPath;
+
+            var files = fileSystem.Directory.GetFiles(filePath);
+
+            if (files.Length == 1)
+            {
+                filePath = Path.Combine(torrentPath, files[0]);
+            }
         }
 
         arguments = arguments.Replace("%N", $"\"{torrent.RdName}\"");

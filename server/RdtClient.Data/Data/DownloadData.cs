@@ -60,6 +60,7 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
             DownloadId = Guid.NewGuid(),
             TorrentId = torrentId,
             FileName = downloadInfo.FileName,
+            ProviderPath = downloadInfo.ProviderPath,
             Path = downloadInfo.RestrictedLink,
             Added = DateTimeOffset.UtcNow,
             DownloadQueued = DateTimeOffset.UtcNow,

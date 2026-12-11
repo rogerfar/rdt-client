@@ -1,4 +1,5 @@
-﻿using RdtClient.Data.Enums;
+﻿using System.IO.Abstractions;
+using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
 using RdtClient.Service.Helpers;
 using RdtClient.Service.Services.DebridClients;
@@ -40,6 +41,12 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 throw new($"Invalid download link");
             }
 
+            var localPlan = LocalPathHelper.GetPlan(torrent);
+            if (torrent.LocalPathOptions != 0 && localPlan == null)
+            {
+                throw new InvalidOperationException("The local download path must be persisted before starting the downloader.");
+            }
+
             var filePath = DownloadHelper.GetDownloadPath(destinationPath, torrent, download);
             var downloadPath = DownloadHelper.GetDownloadPath(torrent, download);
 
@@ -63,7 +70,12 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 throw new("Invalid download path");
             }
 
-            if (Type != Data.Enums.DownloadClient.Symlink)
+            if (localPlan != null)
+            {
+                // A saved assignment is not enough to claim an unrelated file that appeared later.
+                LocalPathHelper.PrepareFile(localPlan, download.DownloadId, new FileSystem());
+            }
+            else if (Type != Data.Enums.DownloadClient.Symlink)
             {
                 await FileHelper.Delete(filePath);
             }
@@ -71,7 +83,8 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
             Downloader = Type switch
             {
                 Data.Enums.DownloadClient.Bezzad => new BezzadDownloader(download.Link, filePath),
-                Data.Enums.DownloadClient.Aria2c => new Aria2cDownloader(download.RemoteId, download.Link, filePath, downloadPath, category),
+                Data.Enums.DownloadClient.Aria2c => new Aria2cDownloader(download.RemoteId, download.Link, filePath, downloadPath, category,
+                    localPlan == null ? null : LocalPathHelper.GetRemoteFilePath(localPlan, download.DownloadId)),
                 Data.Enums.DownloadClient.Symlink => new SymlinkDownloader(download.Link, filePath, downloadPath, torrent.ClientKind),
                 Data.Enums.DownloadClient.DownloadStation => await DownloadStationDownloader.Init(download.RemoteId, download.Link, filePath, downloadPath, category),
                 _ => throw new($"Unknown download client {Type}")

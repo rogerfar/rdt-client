@@ -267,6 +267,7 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
                     .Select(f => new DownloadInfo
                     {
                         FileName = Path.GetFileName(f.Path),
+                        ProviderPath = f.Path,
                         RestrictedLink = f.DownloadLink!
                     })
                     .ToList();

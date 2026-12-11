@@ -554,6 +554,21 @@ public class TorrentRunner(
                         return;
                     }
 
+                    try
+                    {
+                        // Persist the destination before exposing it to a downloader or a future retry.
+                        await torrents.PrepareLocalPath(torrent, download);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogError($"Cannot assign a safe local download path: {ex.Message}", download, torrent);
+                        await downloads.UpdateError(download.DownloadId, ex.Message);
+                        await downloads.UpdateCompleted(download.DownloadId, DateTimeOffset.UtcNow);
+                        download.Error = ex.Message;
+                        download.Completed = DateTimeOffset.UtcNow;
+                        continue;
+                    }
+
                     Log($"Marking download as started", download, torrent);
 
                     download.DownloadStarted = DateTime.UtcNow;

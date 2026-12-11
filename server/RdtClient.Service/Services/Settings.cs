@@ -2,6 +2,7 @@
 using RdtClient.Data.Data;
 using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Internal;
+using RdtClient.Service.Helpers;
 using Serilog.Core;
 using Serilog.Events;
 
@@ -39,6 +40,8 @@ public class Settings(IServiceScopeFactory serviceScopeFactory) : ISettings
 
     public async Task Update(IList<SettingProperty> settings)
     {
+        DownloadPathSettingsValidator.ValidateUpdates(settings, Current.DownloadClient);
+
         using var scope = serviceScopeFactory.CreateScope();
         var settingData = scope.ServiceProvider.GetRequiredService<SettingData>();
 
@@ -47,6 +50,8 @@ public class Settings(IServiceScopeFactory serviceScopeFactory) : ISettings
 
     public async Task Update(String settingId, Object? value)
     {
+        DownloadPathSettingsValidator.ValidateUpdates([new SettingProperty { Key = settingId, Value = value }], Current.DownloadClient);
+
         using var scope = serviceScopeFactory.CreateScope();
         var settingData = scope.ServiceProvider.GetRequiredService<SettingData>();
 

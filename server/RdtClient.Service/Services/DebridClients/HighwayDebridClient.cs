@@ -343,6 +343,7 @@ public class HighwayDebridClient(
                           .Select(file => new DownloadInfo
                           {
                               RestrictedLink = $"{LinkScheme}{torrent.RdId}/{service}/{file.Id}",
+                              ProviderPath = file.Path,
                               FileName = Path.GetFileName(file.Path)
                           })
                           .ToList();
@@ -367,6 +368,7 @@ public class HighwayDebridClient(
             return downloadableFiles.Select(file => new DownloadInfo
                                     {
                                         RestrictedLink = file.DownloadLink!,
+                                        ProviderPath = file.Path,
                                         FileName = Path.GetFileName(file.Path)
                                     })
                                     .ToList();

@@ -170,6 +170,7 @@ public class PremiumizeDebridClient(ILogger<PremiumizeDebridClient> logger, IHtt
             downloadInfos.Add(new()
             {
                 RestrictedLink = file.Link,
+                ProviderPath = file.Name,
                 FileName = file.Name
             });
         }
@@ -393,7 +394,7 @@ public class PremiumizeDebridClient(ILogger<PremiumizeDebridClient> logger, IHtt
         return Map(result);
     }
 
-    private async Task<List<DownloadInfo>> GetAllDownloadInfos(Torrent torrent, String folderId)
+    private async Task<List<DownloadInfo>> GetAllDownloadInfos(Torrent torrent, String folderId, String parentPath = "")
     {
         if (String.IsNullOrWhiteSpace(folderId))
         {
@@ -434,6 +435,7 @@ public class PremiumizeDebridClient(ILogger<PremiumizeDebridClient> logger, IHtt
                 downloadInfos.Add(new()
                 {
                     RestrictedLink = item.Link,
+                    ProviderPath = String.IsNullOrEmpty(parentPath) ? item.Name : parentPath + "/" + item.Name,
                     FileName = item.Name
                 });
             }
@@ -446,7 +448,8 @@ public class PremiumizeDebridClient(ILogger<PremiumizeDebridClient> logger, IHtt
                 }
 
                 Log($"Found subfolder {item.Name} in {folder.Name} ({folderId}), searching subfolder for files", torrent);
-                var subDownloadLinks = await GetAllDownloadInfos(torrent, item.Id);
+                var subPath = String.IsNullOrEmpty(parentPath) ? item.Name : parentPath + "/" + item.Name;
+                var subDownloadLinks = await GetAllDownloadInfos(torrent, item.Id, subPath);
                 downloadInfos.AddRange(subDownloadLinks);
             }
             else
