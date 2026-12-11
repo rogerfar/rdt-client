@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added a "Share download speed across all downloads" setting for the Bezzad downloader. When enabled, the download speed limit is a total for all active downloads, split evenly between them and rebalanced as downloads start, pause and finish. The navbar speed limit menu has a Per download / Total toggle for it and shows the current mode next to the limit.
 
+## [2.0.144] - 2026-12-10
+### Fixed
+- Fixed Debrid-Link torrents with status 8 (seeding, finished) showing "Debrid error: 8" instead of being treated as finished.
+- Fixed the profile page showing an empty "Error saving" notification.
+
+### Changed
+- Upgraded SharpCompress to 0.50.12 and moved unpacking to its new archive API. Unpack progress is now aggregated across all files in an archive.
+- Upgraded to .NET 11, including the Docker image and the dev container.
+
 ## [2.0.143] - 2026-10-18
 ### Added
 - Added a download speed limit slider to the navbar when the Bezzad downloader is selected, plus a setting for the slider's maximum.
