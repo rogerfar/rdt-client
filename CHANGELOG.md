@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Bezzad downloads now resume from their partial `.download` file after being stopped or after a restart, instead of starting over.
 
+## [2.0.144] - 2026-12-10
+### Fixed
+- Fixed Debrid-Link torrents with status 8 (seeding, finished) showing "Debrid error: 8" instead of being treated as finished.
+- Fixed the profile page showing an empty "Error saving" notification.
+
+### Changed
+- Upgraded SharpCompress to 0.50.12 and moved unpacking to its new archive API. Unpack progress is now aggregated across all files in an archive.
+- Upgraded to .NET 11, including the Docker image and the dev container.
+
 ## [2.0.143] - 2026-10-18
 ### Added
 - Added a download speed limit slider to the navbar when the Bezzad downloader is selected, plus a setting for the slider's maximum.

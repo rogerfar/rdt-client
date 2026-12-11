@@ -7,7 +7,7 @@ This is a web interface to manage your torrents on Real-Debrid, AllDebrid, Premi
 - Download all files from Real-Debrid, AllDebrid, Premiumize, TorBox or HIGHWAY to your local machine automatically
 - Unpack all files when finished downloading
 - Implements a fake qBittorrent API so you can hook up other applications like Sonarr, Radarr or Couchpotato.
-- Built with Angular 21 and .NET 10
+- Built with Angular 21 and .NET 11
 
 **You will need a Premium service at Real-Debrid, AllDebrid, Premiumize, Torbox or DebridLink, or a HIGHWAY account!**
 
@@ -37,7 +37,7 @@ Instead of running in Docker you can install it as a service in Windows or Linux
 
 ## Windows Service
 
-1. Make sure you have the **ASP.NET Core Runtime 10.0.0** and the **SDK** installed: [https://dotnet.microsoft.com/download/dotnet/10.0](https://dotnet.microsoft.com/download/dotnet/10.0)
+1. Make sure you have the **ASP.NET Core Runtime 11.0** and the **SDK** installed: [https://dotnet.microsoft.com/download/dotnet/11.0](https://dotnet.microsoft.com/download/dotnet/11.0)
 2. Get the latest zip file from the Releases page and extract it to your host.
 3. Open the `appsettings.json` file and replace the `LogLevel` `Path` to a path on your host.
 4. In `appsettings.json` replace the `Database` `Path` to a path on your host.
@@ -59,7 +59,7 @@ Instead of running in Docker you can install it as a service in Linux.
 
     ```rm packages-microsoft-prod.deb```  
 
-    ```sudo apt-get update && sudo apt-get install -y dotnet-sdk-10.0```  
+    ```sudo apt-get update && sudo apt-get install -y dotnet-sdk-11.0```  
 
 2. Get latest archive from [releases](https://github.com/rogerfar/rdt-client/releases):  
 ```wget <zip_url>```
@@ -277,7 +277,7 @@ By default the application runs in the root of your hosted address (i.e. https:/
 - NodeJS
 - NPM
 - Angular CLI
-- .NET 10
+- .NET 11
 - Visual Studio 2025
 - (optional) Resharper
 
@@ -285,7 +285,7 @@ By default the application runs in the root of your hosted address (i.e. https:/
 
 The repository includes a dev container under `.devcontainer/` for the split development workflow used by this project.
 
-It installs .NET 10 and Node 22, forwards ports `4200` and `6500`, and persists `/data/db` and `/data/downloads` in named volumes so the local SQLite database, logs, and downloads survive container rebuilds.
+It installs .NET 11 and Node 22, forwards ports `4200` and `6500`, and persists `/data/db` and `/data/downloads` in named volumes so the local SQLite database, logs, and downloads survive container rebuilds.
 
 1. Open the repository in the dev container.
 1. In one terminal run `dotnet watch run --project server/RdtClient.Web`.
