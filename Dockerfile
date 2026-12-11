@@ -21,7 +21,7 @@ RUN \
 RUN ls -FCla /appclient/root
 
 # Stage 2 - Build the backend
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS dotnet-build-env
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS dotnet-build-env
 ARG TARGETPLATFORM
 ENV TARGETPLATFORM=${TARGETPLATFORM:-linux/amd64}
 ARG BUILDPLATFORM
@@ -67,14 +67,14 @@ RUN \
 
 RUN \
    if [ "$TARGETPLATFORM" = "linux/arm/v7" ] ; then \
-   wget https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/aspnetcore-runtime-10.0.16-linux-musl-arm.tar.gz && \
-   tar zxf aspnetcore-runtime-10.0.16-linux-musl-arm.tar.gz -C /usr/share/dotnet ; \
+   wget https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/11.0.1/aspnetcore-runtime-11.0.1-linux-musl-arm.tar.gz && \
+   tar zxf aspnetcore-runtime-11.0.1-linux-musl-arm.tar.gz -C /usr/share/dotnet ; \
    elif [ "$TARGETPLATFORM" = "linux/arm64" ] ; then \
-   wget https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/aspnetcore-runtime-10.0.16-linux-musl-arm64.tar.gz && \
-   tar zxf aspnetcore-runtime-10.0.16-linux-musl-arm64.tar.gz -C /usr/share/dotnet ; \
+   wget https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/11.0.1/aspnetcore-runtime-11.0.1-linux-musl-arm64.tar.gz && \
+   tar zxf aspnetcore-runtime-11.0.1-linux-musl-arm64.tar.gz -C /usr/share/dotnet ; \
    else \
-   wget https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.16/aspnetcore-runtime-10.0.16-linux-musl-x64.tar.gz && \
-   tar zxf aspnetcore-runtime-10.0.16-linux-musl-x64.tar.gz -C /usr/share/dotnet ; \
+   wget https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/11.0.1/aspnetcore-runtime-11.0.1-linux-musl-x64.tar.gz && \
+   tar zxf aspnetcore-runtime-11.0.1-linux-musl-x64.tar.gz -C /usr/share/dotnet ; \
    fi
 
 RUN \

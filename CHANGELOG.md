@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Upgraded SharpCompress to 0.50.12 and moved unpacking to its new archive API. Unpack progress is now aggregated across all files in an archive.
-- Updated the ASP.NET runtime in the Docker image to 10.0.16 and pinned System.Text.Json to 11.0.1 to resolve a known vulnerability.
+- Upgraded to .NET 11, including the Docker image and the dev container.
 
 ## [2.0.143] - 2026-10-18
 ### Added
