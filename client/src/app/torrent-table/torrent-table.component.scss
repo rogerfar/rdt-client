@@ -13,11 +13,12 @@ table {
 
 // Fixed column widths: with automatic layout the browser re-measures every column whenever a status text
 // (download speed, percentage) changes length, so columns jump and rows re-wrap on each update.
-// The name column takes whatever width is left, at least 20rem: the fixed columns add up to 66rem, so narrower
-// desktop windows scroll the table sideways (.table-container) instead of squeezing the name to nothing.
+// The name column takes whatever width is left, at least 6rem: the fixed columns add up to 66rem and the page
+// container is 60rem wide on a 1024px window, where the name would get nothing. Below 72rem (the container's width from
+// 1216px up, so those windows never scroll) the table scrolls sideways in its .table-container instead.
 .torrents-table {
   table-layout: fixed;
-  min-width: 86rem;
+  min-width: 72rem;
   font-variant-numeric: tabular-nums;
 
   th:nth-child(1) {
