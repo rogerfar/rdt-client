@@ -12,7 +12,7 @@ public class Downloads_Add_ProviderPath : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddColumn<string>(name: "ProviderPath", table: "Downloads", type: "TEXT", nullable: true);
+        migrationBuilder.AddColumn<String>(name: "ProviderPath", table: "Downloads", type: "TEXT", nullable: true);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)

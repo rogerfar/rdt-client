@@ -11,11 +11,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Restore dependencies
         run: dotnet restore server
       - name: Build
@@ -26,13 +26,13 @@ jobs:
   windows-local-paths:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Test Windows local download paths
         run: >-
           dotnet test server/RdtClient.Service.Test/RdtClient.Service.Test.csproj
           --verbosity normal
-          --filter "FullyQualifiedName~LocalPathHelperTest|FullyQualifiedName~LongLocalPathRegressionTests|FullyQualifiedName~DownloadPathSettingsValidatorTests|FullyQualifiedName~SettingsValidationTests|FullyQualifiedName~ManagedLocalPathsIntegrationTests|FullyQualifiedName~LocalPathPlanDataTests|FullyQualifiedName~Aria2cDownloaderTest"
+          --filter "FullyQualifiedName~LocalPathHelperTest|FullyQualifiedName~LongLocalPathRegressionTests|FullyQualifiedName~PosixLocalPathRegressionTests|FullyQualifiedName~DownloadPathSettingsValidatorTests|FullyQualifiedName~SettingsValidationTests|FullyQualifiedName~ManagedLocalPathsIntegrationTests|FullyQualifiedName~LocalPathPlanDataTests|FullyQualifiedName~ProviderFileIdentityTests|FullyQualifiedName~ProviderPathPersistenceTests|FullyQualifiedName~DownloadLinkMatcherTest|FullyQualifiedName~Aria2cDownloaderTest"

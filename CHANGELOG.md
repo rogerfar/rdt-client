@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Added opt-in single-file downloads without a torrent subfolder and removal of recognized leading UIndex prefixes from local paths. Saved assignments, collision handling and ownership checks keep download, import and cleanup paths consistent.
+
+### Fixed
+- Budget managed download paths and sidecars in Windows UTF-16 characters or POSIX UTF-8 bytes, preserve provider-relative file identities, and validate effective download-root settings before saving.
+
+## [2.0.144] - 2026-12-10
+### Fixed
+- Fixed Debrid-Link torrents with status 8 (seeding, finished) showing "Debrid error: 8" instead of being treated as finished.
+- Fixed the profile page showing an empty "Error saving" notification.
+
+### Changed
+- Upgraded SharpCompress to 0.50.12 and moved unpacking to its new archive API. Unpack progress is now aggregated across all files in an archive.
+- Upgraded to .NET 11, including the Docker image and the dev container.
+
 ## [2.0.143] - 2026-10-18
 ### Added
 - Added a download speed limit slider to the navbar when the Bezzad downloader is selected, plus a setting for the slider's maximum.

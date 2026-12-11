@@ -408,6 +408,116 @@ The production service is now using the fork. The upstream PR is still under
 review; the deployment does not establish that the change is available in an
 official upstream release. The offline backup remains the rollback point.
 
+## Review corrections and upstream synchronization (2026-12-12)
+
+The three findings in the [December 10 review](https://github.com/rogerfar/rdt-client/pull/1068#pullrequestreview-6287940366)
+were reproduced before changing the implementation. These corrections are newer
+than the experimental.2/RC1 runtime used in the native acceptance sessions above.
+
+| Review finding | Correction | Added regression cases |
+| --- | --- | ---: |
+| Null layout settings could pass validation as unchanged but load as defaults | Apply the loader's null-to-false Boolean and null-to-zero enum semantics before validating the effective batch. SQLite tests verify rejection without database/cache changes, duplicate-key precedence and valid resets. | 11 |
+| POSIX multibyte names could exceed byte limits after adding sidecars | Budget every POSIX root and component in UTF-8 bytes alongside Windows UTF-16 limits; shorten whole Unicode scalars, retain extensions, and reserve control-file space. | 16 |
+| Duplicate basenames lost their provider parents and API reporting differed from allocation | Persist nullable provider-relative identity on each download and in its saved assignment; use exact identity for allocation, file reporting and refreshed-link matching. | 23 |
+
+All **50 added review regression cases passed**. The pre-fix reproductions
+included seven failures in the null-setting cases, twelve failures among the
+first fourteen POSIX cases, and all three initial provider-identity cases.
+Those failing runs were followed by passing runs after each corresponding fix;
+the two additional POSIX cases and expanded identity cases were added afterward.
+
+### Concrete regression coverage
+
+- The reported filename of 81 `中` characters plus `.mkv` is 247 UTF-8 bytes,
+  while its unshortened ownership-marker component would require 257 bytes.
+  The new test allocates a shorter name, creates and reads the marker on a real
+  Linux filesystem, then removes only its owned files.
+- POSIX cases cover each root role, a 3,856-byte root, joint wrapper/parent/leaf
+  allocation, supplementary Unicode characters, a Unicode extension, occupied
+  data/control paths, valid frozen version 2 assignments and invalid saved
+  version 2 byte lengths. Version 1 keeps its previous character-based rules.
+- Provider tests cover `Disc1/video.mkv` and `Disc2/video.mkv`, case-distinct
+  entries, reordered inventory, partially assigned jobs, shortened destinations
+  and older frozen plans. A nested AllDebrid response is exercised through
+  download creation, SQLite reload, saved-plan allocation, mapped aria2 paths,
+  qBittorrent reporting, reset/link-change persistence and owned cleanup while
+  retaining an unrelated sentinel. Separate matcher and service-boundary tests
+  exercise refreshed-link selection.
+- A real SQLite migration starts at the earlier path-plan schema, adds nullable
+  `Downloads.ProviderPath`, and verifies that the old download and serialized
+  plan remain intact. The current model has no pending migration changes.
+- Managed downloads with known identity refuse an unidentified replacement link
+  or whole-torrent ZIP. The same service-boundary tests preserve legacy matching
+  for jobs without a managed plan or known identity.
+
+There are deliberate identity limits: an old ambiguous plan with duplicate
+basenames and no usable link correlation cannot safely reconstruct its source.
+Its destination stays frozen and unresolved API entries retain the provider
+path. RealDebrid's separate link array is not matched to inventory by position;
+ambiguous new managed assignments fail instead of guessing. Premiumize's existing
+empty-inventory behavior still uses the legacy layout. These are not claims of
+native acceptance across all providers.
+
+### Full-suite results
+
+The previous PR head was tested again before applying the fixes. The three fixes
+were then tested together on that .NET 10 base, and separately after integrating
+upstream [`v2.0.144`](https://github.com/rogerfar/rdt-client/releases/tag/v2.0.144)
+at `be0d440ac379257da599996f4b04064a70bb0758`.
+
+| Source configuration | Passed | Failed | Total |
+| --- | ---: | ---: | ---: |
+| Previous PR head `b92d63c`, .NET 10 | 470 | 4 | 474 |
+| All three review corrections on the same .NET 10 base | 520 | 4 | 524 |
+| Unmodified upstream v2.0.144, .NET 11 | 327 | 4 | 331 |
+| Corrected feature integrated with v2.0.144, .NET 11 | **545** | **4** | **549** |
+
+No cases were skipped in these Linux runs. The integrated .NET 11 result is
+506 passed / 4 failed in the service project and 39 passed / 0 failed in the web
+project. All **218 feature-added cases** pass, comprising the earlier 168 cases
+and the 50 review regressions.
+
+Every full run reports the same four `BindIpAddressHelperTest` failures listed
+in the experimental.1 section: `NetworkInformationException: Operation not
+permitted` during network-interface enumeration in this environment. No new
+failures appeared. These results are not described as an entirely green suite
+or as a completed GitHub Actions run.
+
+Recorded logs are `review-baseline-tests.log`, `review-combined10.log`,
+`review-upstream144-baseline-no-telemetry.log` and `review-combined11.log`, with
+separate TRX reports for the service and web projects. They identify the local
+verification runs and are not links to artifacts uploaded to this repository.
+
+### Current upstream and build scope
+
+The branch incorporates v2.0.144, including its .NET/EF Core 11 and dependency
+updates. The existing path-plan and new provider-identity migrations were tested
+under EF Core 11. The focused Windows workflow now uses .NET 11 and includes the
+new POSIX, identity, persistence and retry regression classes.
+
+The successful .NET 11 verification used SDK **11.0.101**, runtime **11.0.1**,
+and the documented `DOTNET_CLI_TELEMETRY_OPTOUT=1`. An initial invocation without
+that opt-out was blocked by the execution environment during SDK telemetry;
+it produced no test results. The completed runs above used telemetry disabled.
+The .NET 10 comparison used SDK 10.0.404. Existing nullable-reference warnings
+remain, as does upstream's obsolete `UseDefaultCredentials` warning after its
+Downloader library upgrade. Under EF Core 11, five calls to
+`ExecuteSqlInterpolatedAsync` in the path-plan/provider-identity SQLite tests
+also emit obsolete-API warnings; those tests still pass. These warnings are not
+represented as a warning-free build.
+
+The Angular production build passed with Node 24.24.0 and npm 11.21.3. A Windows
+x64 self-contained Release cross-publish also passed under .NET 11.0.101. The
+output has an x64 Windows apphost, bundled 11.0.1 runtimes and the newly built
+Angular assets. This is build/package inspection on Linux, not Windows execution.
+The corresponding logs are `review-angular-build.log` and
+`review-publish-win-x64.log`.
+
+Updating source and CI does not upgrade the operator's installed RC1. The revised
+runtime has not been through a new native Windows download/import/cleanup
+session, and the previously recorded native results continue to belong to
+experimental.2. No new release tag or production installation was created.
+
 ## Remaining coverage limits
 
 - The live session used AllDebrid and aria2 only. Other providers and the internal

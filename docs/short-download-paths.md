@@ -45,12 +45,20 @@ data-file path; `.aria2` takes six. These are full paths, including the drive or
 share, root, category, directories and filename. Windows lengths use .NET's
 UTF-16 string length.
 
+For POSIX-style roots, version 2 planning also reserves **4,095 UTF-8 bytes for
+the full path and 255 UTF-8 bytes per component**, including the longest managed
+sidecar. A multibyte filename may fit by itself but require shortening to leave
+space for `.rdt-owner`. The local, mapped and aria2 roots are each checked in
+their corresponding units; a plan containing both Windows and POSIX roots must
+satisfy both constraints. Filesystems with stricter limits may still reject a
+path within these planning ceilings.
+
 Directory and filename budgets are allocated together. When an unchanged
 filename would consume all available space, the planner can shorten both the
 torrent directory and the filename. It also allocates space for every known
 nested parent and descendant instead of considering only the first file to
 start. Files keep their extension. Shortened components include a hash-derived
-identity suffix, and truncation does not split a UTF-16 surrogate pair.
+identity suffix, and truncation retains complete Unicode scalars.
 
 The plan saves provider-internal parent mappings in `DirectoryPaths`, so files
 sharing a parent reuse the same assigned local directory. A shorter component
@@ -61,6 +69,9 @@ The shorter ceiling applies to newly assigned version 2 plans. Existing version
 1 plans retain their saved paths and their former budget of 259 characters
 including managed sidecars. They are not renamed to satisfy the new ceiling.
 For example, an existing 247-character ownership-marker path remains valid.
+Valid saved version 2 assignments also remain unchanged. A saved version 2
+assignment that exceeds the POSIX byte budget is rejected rather than silently
+moved to another filename. Version 1 retains its earlier validation rules.
 
 There is no promise that an arbitrary root or directory depth can fit. If the
 configured roots, hierarchy and preserved extension leave no safe assignment,
@@ -75,6 +86,10 @@ error. Validation catches an accidental second drive path, such as
 `C:\test-downloadsC:\Downloads`, as well as traversal, control characters and
 invalid Windows directory components. Blank mapped and aria2 paths remain
 supported and inherit the local download root when a new plan is created.
+Validation uses the same effective values as the settings loader: a submitted
+null Boolean becomes false, and a null downloader becomes its zero-valued enum
+default. A null update therefore cannot bypass root validation by appearing to
+leave the old layout setting unchanged. A rejected batch writes no settings.
 
 Managed layouts require absolute roots. Legacy relative paths remain accepted
 while these layout options are inactive, and unrelated settings edits do not
@@ -90,6 +105,22 @@ the local, mapped and aria2 roots, the optional torrent directory, and the filen
 assigned to each download ID. Version 2 also records assigned nested parent paths.
 Retries and restarts reuse this assignment even if global roots, the category or
 the provider's display name subsequently change.
+
+Where the provider supplies a reliable relative file path, that source identity
+is retained on the download and copied into the saved assignment. Allocation
+and qBittorrent file reporting use it rather than treating a basename or list
+position as a file ID. For example, `Disc1/video.mkv` and `Disc2/video.mkv`
+retain their separate parent directories. Case-distinct provider entries also
+remain distinct, with local collision aliases where necessary.
+
+Older plans can recover source identity from an unambiguous original link or
+filename without changing their assigned destination. An ambiguous old plan
+whose link no longer identifies its source cannot be reconstructed safely;
+its frozen destination is retained and unresolved file-list entries keep the
+provider path. New ambiguous managed assignments fail before file creation.
+In particular, RealDebrid's separate link array is not matched to file inventory
+by position. Duplicate-name support requires reliable identity from the provider;
+it is not claimed for ambiguous link-only inventories.
 
 For a flat download the qBittorrent API reports the file as `content_path` and the
 category directory as `save_path`. File listings, torrent properties and completion
@@ -135,6 +166,12 @@ data. Failed cleanup retains the database assignment for investigation/retry.
 The SQLite migration adds `LocalPathOptions` (default `0`) and nullable
 `LocalPathPlan` to torrents. Existing records receive legacy behavior. The model
 snapshot and real SQLite upgrade/round-trip tests are included.
+
+A subsequent additive migration adds nullable `ProviderPath` to downloads.
+It does not rewrite existing download records or path-plan JSON. New plans can
+store source identity alongside their local assignment; old records remain
+readable without it. The upgrade from the earlier path-plan schema is covered
+by a real SQLite preservation test.
 
 An experimental build should first run in a separate directory, with a fresh
 database, separate download directory, and a different listening port. Do not
@@ -192,5 +229,10 @@ Those observations apply to the tested build and configuration. Cross-publishing
 a later Windows executable on Linux does not establish that the later build has
 passed native Windows tests. Generic aria2 error 16 alone does not establish that
 every failure has a path-length cause.
+
+The December review corrections to null settings, POSIX byte budgets and provider
+file identity are newer than the experimental.2/RC1 application used in those
+native tests. Their automated validation is recorded separately; the earlier
+Windows results are not presented as native acceptance of the revised runtime.
 
 Reference: [Microsoft's Windows path-length documentation](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation).
