@@ -136,6 +136,88 @@ public class BezzadDownloaderSpeedLimitTest
         }
     }
 
+    [Fact]
+    public async Task ResumeRacingCancel_NeverLeavesAFinishedDownloadRegistered()
+    {
+        var settings = Settings.Get.DownloadClient;
+        var (oldSpeed, oldShared) = (settings.MaxSpeed, settings.MaxSpeedShared);
+
+        settings.MaxSpeed = 40;
+        settings.MaxSpeedShared = true;
+
+        var baseline = BezzadDownloader.ActiveCount;
+
+        try
+        {
+            for (var i = 0; i < 200; i++)
+            {
+                var downloader = NewDownloader();
+
+                using var start = new ManualResetEventSlim();
+                var resume = Task.Run(async () =>
+                {
+                    start.Wait();
+                    await downloader.Resume();
+                });
+                var cancel = Task.Run(async () =>
+                {
+                    start.Wait();
+                    await downloader.Cancel();
+                });
+
+                start.Set();
+                await Task.WhenAll(resume, cancel);
+
+                Assert.Equal(baseline, BezzadDownloader.ActiveCount);
+            }
+        }
+        finally
+        {
+            settings.MaxSpeed = oldSpeed;
+            settings.MaxSpeedShared = oldShared;
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentJoinsAndLeaves_KeepTheSharedTotalWithinTheLimit()
+    {
+        var settings = Settings.Get.DownloadClient;
+        var (oldSpeed, oldShared) = (settings.MaxSpeed, settings.MaxSpeedShared);
+
+        settings.MaxSpeed = 40;
+        settings.MaxSpeedShared = true;
+
+        var baseline = BezzadDownloader.ActiveCount;
+        var downloaders = Enumerable.Range(0, 8).Select(_ => NewDownloader()).ToList();
+
+        try
+        {
+            await Task.WhenAll(downloaders.Select(d => Task.Run(async () =>
+            {
+                for (var i = 0; i < 50; i++)
+                {
+                    await d.Resume();
+                    await d.Pause();
+                }
+
+                await d.Resume();
+            })));
+
+            Assert.Equal(baseline + downloaders.Count, BezzadDownloader.ActiveCount);
+            Assert.All(downloaders, d => Assert.Equal(40 * MegaByte / (baseline + downloaders.Count), d.CurrentMaxBytesPerSecond));
+        }
+        finally
+        {
+            foreach (var d in downloaders)
+            {
+                await d.Cancel();
+            }
+
+            settings.MaxSpeed = oldSpeed;
+            settings.MaxSpeedShared = oldShared;
+        }
+    }
+
     private static BezzadDownloader NewDownloader()
     {
         return new("http://127.0.0.1:9/never-fetched", Path.Combine(Path.GetTempPath(), $"rdt-speed-{Guid.NewGuid():N}.bin"));

@@ -15,6 +15,11 @@ public class BezzadDownloader : IDownloader
     // the speed limit between them when DownloadClient:MaxSpeedShared is enabled.
     private static readonly ConcurrentDictionary<BezzadDownloader, Byte> ActiveDownloaders = new();
 
+    // Guards the registry, the finished flag and every limit assignment, so a download that finishes
+    // while it is being resumed cannot be registered again, and a timer refresh cannot overwrite a
+    // rebalance with a share worked out from an older count.
+    private static readonly Lock RegistryLock = new();
+
     private readonly IDelayProvider _delayProvider;
 
     private readonly DownloadConfiguration _downloadConfiguration;
@@ -98,8 +103,7 @@ public class BezzadDownloader : IDownloader
                                          Error = error
                                      });
 
-            _finished = true;
-            Unregister();
+            MarkFinished();
         };
     }
 
@@ -148,8 +152,7 @@ public class BezzadDownloader : IDownloader
     {
         _logger.Debug($"Cancelling download {_uri}");
 
-        _finished = true;
-        Unregister();
+        MarkFinished();
         _downloadService.CancelAsync();
 
         return Task.CompletedTask;
@@ -168,10 +171,7 @@ public class BezzadDownloader : IDownloader
     {
         _logger.Debug($"Resuming download {_uri}");
 
-        if (!_finished)
-        {
-            Register();
-        }
+        Register();
 
         _downloadService.Resume();
 
@@ -180,31 +180,60 @@ public class BezzadDownloader : IDownloader
 
     private void Register()
     {
-        if (ActiveDownloaders.TryAdd(this, 0))
+        lock (RegistryLock)
         {
-            RebalanceActive();
+            // A finished download never comes back, even when Resume races its completion.
+            if (!_finished && ActiveDownloaders.TryAdd(this, 0))
+            {
+                RebalanceActive();
+            }
         }
     }
 
     private void Unregister()
     {
-        if (ActiveDownloaders.TryRemove(this, out _))
+        lock (RegistryLock)
         {
-            RebalanceActive();
+            if (ActiveDownloaders.TryRemove(this, out _))
+            {
+                RebalanceActive();
+            }
+        }
+    }
+
+    private void MarkFinished()
+    {
+        lock (RegistryLock)
+        {
+            _finished = true;
+
+            if (ActiveDownloaders.TryRemove(this, out _))
+            {
+                RebalanceActive();
+            }
         }
     }
 
     // Re-apply the speed limit on every active download straight away, so the shared total holds as
     // soon as a download starts, pauses or finishes rather than on each download's next 5 second refresh.
+    // Callers hold RegistryLock.
     private static void RebalanceActive()
     {
         foreach (var downloader in ActiveDownloaders.Keys)
         {
-            downloader.ApplySpeedLimit();
+            downloader.ApplySpeedLimitLocked();
         }
     }
 
     private void ApplySpeedLimit()
+    {
+        lock (RegistryLock)
+        {
+            ApplySpeedLimitLocked();
+        }
+    }
+
+    private void ApplySpeedLimitLocked()
     {
         var shared = Settings.Get.DownloadClient.MaxSpeedShared;
         var activeCount = ActiveDownloaders.Count;
@@ -303,8 +332,7 @@ public class BezzadDownloader : IDownloader
                                          Error = ex.Message
                                      });
 
-            _finished = true;
-            Unregister();
+            MarkFinished();
         }
     }
 
