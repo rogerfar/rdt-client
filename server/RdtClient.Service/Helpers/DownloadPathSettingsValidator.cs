@@ -24,12 +24,18 @@ public static class DownloadPathSettingsValidator
         String? Value(String name, String? previous) => updates.FirstOrDefault(s => s.Key == Prefix + name) is { } setting
                                                           ? setting.Value?.ToString()
                                                           : previous;
-        Boolean BooleanValue(String name, Boolean previous) => Boolean.TryParse(Value(name, previous.ToString()), out var parsed) ? parsed : previous;
+        Boolean BooleanValue(String name, Boolean previous)
+        {
+            var value = Value(name, previous.ToString());
+            // SettingData resets null Boolean values to false; malformed non-null values retain the cache value.
+            return value == null ? false : Boolean.TryParse(value, out var parsed) ? parsed : previous;
+        }
 
         var downloadPath = Value(nameof(current.DownloadPath), current.DownloadPath);
         var mappedPath = Value(nameof(current.MappedPath), current.MappedPath);
         var aria2Path = Value(nameof(current.Aria2cDownloadPath), current.Aria2cDownloadPath);
-        var client = Enum.TryParse<DownloadClient>(Value(nameof(current.Client), current.Client.ToString()), out var parsedClient) ? parsedClient : current.Client;
+        // Match SettingData's null-to-zero enum coercion before deciding whether managed paths are enabled.
+        var client = Enum.TryParse<DownloadClient>(Value(nameof(current.Client), current.Client.ToString()) ?? "0", out var parsedClient) ? parsedClient : current.Client;
         var subfolder = BooleanValue(nameof(current.CreateSubfolderForSingleFile), current.CreateSubfolderForSingleFile);
         var stripPrefix = BooleanValue(nameof(current.StripIndexerPrefix), current.StripIndexerPrefix);
         var downloadChanged = downloadPath != current.DownloadPath;

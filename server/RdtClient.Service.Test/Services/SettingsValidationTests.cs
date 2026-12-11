@@ -8,6 +8,7 @@ using RdtClient.Data.Data;
 using RdtClient.Data.Models.Data;
 using RdtClient.Data.Models.Internal;
 using RdtClient.Service.Services;
+using DownloadClient = RdtClient.Data.Enums.DownloadClient;
 
 namespace RdtClient.Service.Test.Services;
 
@@ -119,6 +120,146 @@ public class SettingsValidationTests : IAsyncLifetime
         Assert.Equal(before, await ReadRows());
         Assert.Equal("legacy-downloads", _settings.Current.DownloadClient.DownloadPath);
         Assert.False(_settings.Current.DownloadClient.StripIndexerPrefix);
+    }
+
+    [Theory]
+    [InlineData("CreateSubfolderForSingleFile", false)]
+    [InlineData("CreateSubfolderForSingleFile", true)]
+    [InlineData("Client", false)]
+    [InlineData("Client", true)]
+    public async Task Update_NullThatEnablesManagedLayoutRejectsLegacyRelativeRootBeforeAnyWrite(String name, Boolean batch)
+    {
+        await UseLegacyRelativeRoot(name);
+        var before = await ReadRows();
+        var beforeCache = JsonSerializer.Serialize(_settings.Current);
+        var key = "DownloadClient:" + name;
+
+        var exception = await Assert.ThrowsAsync<ValidationException>(() => batch
+            ? _settings.Update(new List<SettingProperty>
+            {
+                new() { Key = "General:DownloadLimit", Value = 9 },
+                new() { Key = key, Value = null }
+            })
+            : _settings.Update(key, null));
+
+        Assert.StartsWith("Download path:", exception.Message);
+        Assert.Equal(before, await ReadRows());
+        Assert.Equal(beforeCache, JsonSerializer.Serialize(_settings.Current));
+    }
+
+    [Theory]
+    [InlineData("CreateSubfolderForSingleFile", "True")]
+    [InlineData("Client", "Symlink")]
+    public async Task Update_NullAndDuplicateValuesUseTheFirstValueLikeSettingData(String name, String unchanged)
+    {
+        await UseLegacyRelativeRoot(name);
+        var before = await ReadRows();
+        var key = "DownloadClient:" + name;
+
+        // The first null resets the value to false/Bezzad. A later duplicate cannot mask it.
+        await Assert.ThrowsAsync<ValidationException>(() => _settings.Update(new List<SettingProperty>
+        {
+            new() { Key = key, Value = null },
+            new() { Key = key, Value = unchanged }
+        }));
+        Assert.Equal(before, await ReadRows());
+
+        // Reversing the entries keeps the legacy layout, just as SettingData.Update does.
+        await _settings.Update(new List<SettingProperty>
+        {
+            new() { Key = key, Value = unchanged },
+            new() { Key = key, Value = null }
+        });
+        Assert.Equal(unchanged, (await ReadRows())[key]);
+        Assert.Equal("legacy-downloads", _settings.Current.DownloadClient.DownloadPath);
+        Assert.Equal(name == "Client" ? DownloadClient.Symlink : DownloadClient.Aria2c, _settings.Current.DownloadClient.Client);
+        Assert.Equal(name != "Client", _settings.Current.DownloadClient.CreateSubfolderForSingleFile);
+    }
+
+    [Fact]
+    public async Task Update_NullLayoutValuesLoadAsDefaultsWhenTheEffectiveRootIsCorrectedInTheSameBatch()
+    {
+        await UseLegacyRelativeRoot("Client");
+
+        await _settings.Update(new List<SettingProperty>
+        {
+            new() { Key = "DownloadClient:DownloadPath", Value = @"C:\Downloads" },
+            new() { Key = "DownloadClient:MappedPath", Value = null },
+            new() { Key = "DownloadClient:Aria2cDownloadPath", Value = null },
+            new() { Key = "DownloadClient:Client", Value = null },
+            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = null },
+            new() { Key = "DownloadClient:StripIndexerPrefix", Value = null }
+        });
+
+        var rows = await ReadRows();
+        Assert.Null(rows["DownloadClient:Client"]);
+        Assert.Null(rows["DownloadClient:CreateSubfolderForSingleFile"]);
+        Assert.Null(rows["DownloadClient:StripIndexerPrefix"]);
+        Assert.Equal(DownloadClient.Bezzad, _settings.Current.DownloadClient.Client);
+        Assert.False(_settings.Current.DownloadClient.CreateSubfolderForSingleFile);
+        Assert.False(_settings.Current.DownloadClient.StripIndexerPrefix);
+        Assert.Equal(@"C:\Downloads", _settings.Current.DownloadClient.DownloadPath);
+        Assert.Null(_settings.Current.DownloadClient.MappedPath);
+        Assert.Null(_settings.Current.DownloadClient.Aria2cDownloadPath);
+    }
+
+    [Fact]
+    public async Task Update_NullPrefixOptionDisablesManagedLayoutBeforeAcceptingALegacyRelativeRoot()
+    {
+        await _settings.Update("DownloadClient:StripIndexerPrefix", true);
+
+        await _settings.Update(new List<SettingProperty>
+        {
+            new() { Key = "DownloadClient:StripIndexerPrefix", Value = null },
+            new() { Key = "DownloadClient:DownloadPath", Value = "legacy-downloads" }
+        });
+
+        Assert.Null((await ReadRows())["DownloadClient:StripIndexerPrefix"]);
+        Assert.False(_settings.Current.DownloadClient.StripIndexerPrefix);
+        Assert.True(_settings.Current.DownloadClient.CreateSubfolderForSingleFile);
+        Assert.Equal("legacy-downloads", _settings.Current.DownloadClient.DownloadPath);
+    }
+
+    [Fact]
+    public async Task Update_NullSubfolderOptionDoesNotRequireAbsoluteRootsForUnsupportedDownloader()
+    {
+        await _settings.Update(new List<SettingProperty>
+        {
+            new() { Key = "DownloadClient:Client", Value = DownloadClient.Symlink },
+            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = null },
+            new() { Key = "DownloadClient:DownloadPath", Value = "legacy-downloads" }
+        });
+
+        Assert.Null((await ReadRows())["DownloadClient:CreateSubfolderForSingleFile"]);
+        Assert.False(_settings.Current.DownloadClient.CreateSubfolderForSingleFile);
+        Assert.Equal(DownloadClient.Symlink, _settings.Current.DownloadClient.Client);
+        Assert.Equal("legacy-downloads", _settings.Current.DownloadClient.DownloadPath);
+    }
+
+    [Theory]
+    [InlineData("CreateSubfolderForSingleFile", "not-a-boolean")]
+    [InlineData("Client", "not-a-client")]
+    public async Task Update_InvalidNonNullLayoutValueRetainsCachedValueLikeSettingData(String name, String value)
+    {
+        await UseLegacyRelativeRoot(name);
+        var before = JsonSerializer.Serialize(_settings.Current.DownloadClient);
+
+        await _settings.Update("DownloadClient:" + name, value);
+
+        Assert.Equal(value, (await ReadRows())["DownloadClient:" + name]);
+        Assert.Equal(before, JsonSerializer.Serialize(_settings.Current.DownloadClient));
+    }
+
+    private Task UseLegacyRelativeRoot(String settingToReset)
+    {
+        var resetClient = settingToReset == "Client";
+        return _settings.Update(new List<SettingProperty>
+        {
+            new() { Key = "DownloadClient:Client", Value = resetClient ? DownloadClient.Symlink : DownloadClient.Aria2c },
+            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = !resetClient },
+            new() { Key = "DownloadClient:DownloadPath", Value = "legacy-downloads" },
+            new() { Key = "DownloadClient:MappedPath", Value = null }
+        });
     }
 
     private async Task<SortedDictionary<String, String?>> ReadRows()
