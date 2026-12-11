@@ -8,6 +8,11 @@
 
 .downloads-pause {
   gap: 0.25rem;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 
   .tag {
     font-weight: 600;

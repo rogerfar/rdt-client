@@ -77,6 +77,17 @@ public sealed class BezzadDownloaderResumeTest : IDisposable
             await Task.Delay(TimeSpan.FromMilliseconds(1500));
 
             await first.Cancel();
+
+            // Cancel waits for the download to stop, so the partial file is closed and no longer written to.
+            var partialPath = filePath + ".download";
+            await using (File.Open(partialPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+            }
+
+            var lengthAfterCancel = new FileInfo(partialPath).Length;
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+            Assert.Equal(lengthAfterCancel, new FileInfo(partialPath).Length);
+
             await firstDone.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
             var stoppedAt = Interlocked.Read(ref firstBytesDone);
@@ -89,6 +100,8 @@ public sealed class BezzadDownloaderResumeTest : IDisposable
 
             var second = new BezzadDownloader(_server.Url, filePath);
             var secondDone = new TaskCompletionSource<String?>();
+            var secondBytesAdded = 0L;
+            second.DownloadProgress += (_, args) => Interlocked.Add(ref secondBytesAdded, args.BytesAdded ?? 0);
             second.DownloadComplete += (_, args) => secondDone.TrySetResult(args.Error);
 
             await second.Download();
@@ -103,6 +116,13 @@ public sealed class BezzadDownloaderResumeTest : IDisposable
             // data received after the last metadata write and for chunk boundaries).
             Assert.True(_server.BodyBytesSent < FileSize - FileSize / 4,
                         $"Resumed download fetched {_server.BodyBytesSent} of {FileSize} bytes again; first attempt had {stoppedAt}.");
+
+            // Progress counts only the bytes fetched this time, not the ones restored from the partial file,
+            // so session download totals are not inflated by a resume.
+            var counted = Interlocked.Read(ref secondBytesAdded);
+            Assert.True(counted > 0, "The resumed download reported no new bytes.");
+            Assert.True(counted <= _server.BodyBytesSent,
+                        $"Resumed download reported {counted} new bytes but only {_server.BodyBytesSent} were fetched.");
         }
         finally
         {

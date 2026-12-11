@@ -74,7 +74,8 @@ public class BezzadDownloader : IDownloader
                                     {
                                         Speed = (Int64) args.BytesPerSecondSpeed,
                                         BytesDone = args.ReceivedBytesSize,
-                                        BytesTotal = args.TotalBytesToReceive
+                                        BytesTotal = args.TotalBytesToReceive,
+                                        BytesAdded = args.ProgressedByteSize
                                     });
         };
 
@@ -114,14 +115,15 @@ public class BezzadDownloader : IDownloader
         return Task.FromResult(Guid.NewGuid().ToString());
     }
 
-    public Task Cancel()
+    public async Task Cancel()
     {
         _logger.Debug($"Cancelling download {_uri}");
 
         _finished = true;
-        _downloadService.CancelAsync();
 
-        return Task.CompletedTask;
+        // Wait for the download to stop and its .download file to be flushed and closed, so a resume
+        // straight after (pause then resume) does not open the file while the old writer still has it.
+        await _downloadService.CancelTaskAsync();
     }
 
     public Task Pause()

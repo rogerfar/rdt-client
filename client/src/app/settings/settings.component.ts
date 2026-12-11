@@ -50,19 +50,36 @@ export class SettingsComponent implements OnInit {
       for (let tab of this.tabs) {
         tab.settings = settings.filter((m) => m.key.indexOf(`${tab.key}:`) > -1);
       }
+
+      this.rememberSavedValues();
     });
+  }
+
+  // Values as last loaded or saved. Only settings changed on this page are sent, so a save cannot undo a
+  // setting changed elsewhere since the page was opened (the navbar pause button or speed slider).
+  private savedValues = new Map<string, unknown>();
+
+  private rememberSavedValues(): void {
+    this.savedValues = new Map(
+      this.tabs.flatMap((m) => m.settings).map((m) => [m.key, m.value] as [string, unknown]),
+    );
   }
 
   public ok(): void {
     this.saving = true;
 
-    const settingsToSave = this.tabs.flatMap((m) => m.settings).filter((m) => m.type !== 'Object');
+    const settingsToSave = this.tabs
+      .flatMap((m) => m.settings)
+      .filter((m) => m.type !== 'Object')
+      .filter((m) => !this.savedValues.has(m.key) || this.savedValues.get(m.key) !== m.value);
 
     this.settingsService.update(settingsToSave).subscribe({
-      next: () =>
+      next: () => {
+        this.rememberSavedValues();
         setTimeout(() => {
           this.saving = false;
-        }, 1000),
+        }, 1000);
+      },
       error: (err) => {
         this.saving = false;
         this.error = err;
