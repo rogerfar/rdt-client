@@ -13,7 +13,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
 
     public IDownloader? Downloader;
 
-    public Data.Enums.DownloadClient Type { get; private set; }
+    public Data.Enums.DownloadClient Type { get; private set; } = torrent.DownloadClient;
 
     public Boolean Finished { get; private set; }
 
@@ -104,7 +104,8 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 BytesDone = args.BytesDone;
                 BytesTotal = args.BytesTotal > 0 ? args.BytesTotal : fallbackBytesTotal;
 
-                var bytesAdded = BytesDone - LastBytesDone;
+                // A resumed download reports the bytes already on disk in BytesDone; count only new ones.
+                var bytesAdded = args.BytesAdded ?? BytesDone - LastBytesDone;
 
                 LastBytesDone = BytesDone;
 
