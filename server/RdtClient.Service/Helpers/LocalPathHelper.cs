@@ -20,6 +20,7 @@ public static class LocalPathHelper
     public const String OwnerSuffix = ".rdt-owner";
     private const String AriaSuffix = ".aria2";
     private const Int32 NewWindowsPathLimit = 240;
+    private const Int32 PosixPathLimit = 4095;
     private const Int32 PreferredDirectoryLength = 32;
     private const Int32 HashSuffixLength = 11;
     private static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
@@ -116,7 +117,7 @@ public static class LocalPathHelper
                 // Allocate the wrapper and all known nested paths together. A long filename
                 // must not exhaust the wrapper budget before the filename can be shortened.
                 var knownPaths = torrent.Files.Select(f => GetNestedPath(torrent, f.Path, strip)).Append(fileName).ToArray();
-                var budget = GetDirectoryBudget(directory, GetRelativeBudget(plan), knownPaths);
+                var budget = GetDirectoryBudget(directory, GetRelativeBudget(plan), GetComponentBudget(plan), knownPaths);
                 directory = Fit(directory, budget, torrent.TorrentId.ToString("N"), false);
 
                 var candidate = directory;
@@ -143,8 +144,9 @@ public static class LocalPathHelper
             if (subDirectory.Length > 0) subDirectory = plan.DirectoryPaths[subDirectory];
         }
         var relativeParent = String.Join('/', new[] {plan.Directory, subDirectory}.Where(p => !String.IsNullOrEmpty(p)));
-        var budgetForFile = GetRelativeBudget(plan) - (relativeParent.Length == 0 ? 0 : relativeParent.Length + 1);
-        leaf = Fit(leaf, Math.Min(255 - OwnerSuffix.Length, budgetForFile), download.DownloadId.ToString("N"), true);
+        var budgetForFile = GetRelativeBudget(plan).Subtract(relativeParent.Length == 0 ? "" : relativeParent + "/")
+                                                  .Intersect(GetComponentBudget(plan).Subtract(OwnerSuffix));
+        leaf = Fit(leaf, budgetForFile, download.DownloadId.ToString("N"), true);
 
         var candidateFile = leaf;
         String relativePath;
@@ -153,7 +155,7 @@ public static class LocalPathHelper
             relativePath = String.IsNullOrEmpty(relativeParent) ? candidateFile : relativeParent + "/" + candidateFile;
             if (!FileTaken(plan, relativePath, download.DownloadId, others, settings, fileSystem)) break;
             if (attempt >= 100) throw new IOException("Unable to reserve a unique local filename.");
-            candidateFile = Fit(AddSuffix(leaf, download.DownloadId, attempt, true), Math.Min(255 - OwnerSuffix.Length, budgetForFile), $"{download.DownloadId:N}-{attempt}", true);
+            candidateFile = Fit(AddSuffix(leaf, download.DownloadId, attempt, true), budgetForFile, $"{download.DownloadId:N}-{attempt}", true);
         }
 
         plan.Files.Add(download.DownloadId, new() { RelativePath = relativePath, OriginalFileName = originalName });
@@ -348,44 +350,76 @@ public static class LocalPathHelper
                  .Any(p => PathComparer.Equals(Normalize(p), Normalize(path)));
     }
 
-    private static Int32 GetRelativeBudget(LocalPathPlan plan)
+    /// <summary>
+    /// Windows limits count UTF-16 code units; POSIX limits count encoded UTF-8 bytes.
+    /// Keep both constraints when roots address different operating systems.
+    /// </summary>
+    private readonly record struct PathBudget(Int32 Characters, Int32 Bytes)
+    {
+        public Boolean Fits(String path) => path.Length <= Characters && Encoding.UTF8.GetByteCount(path) <= Bytes;
+        public PathBudget Subtract(String path) => new(Characters - path.Length, Bytes - Encoding.UTF8.GetByteCount(path));
+        public PathBudget Intersect(PathBudget other) => new(Math.Min(Characters, other.Characters), Math.Min(Bytes, other.Bytes));
+    }
+
+    private static PathBudget GetRelativeBudget(LocalPathPlan plan)
     {
         var windowsRoots = new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root}.Where(IsWindowsRoot).ToList();
         if (plan.Version == 1)
         {
             // Existing files and control files must remain readable at their saved paths.
-            return windowsRoots.Count == 0 ? 4095 - plan.DownloadRoot.Length - 1 - OwnerSuffix.Length
+            var characters = windowsRoots.Count == 0 ? PosixPathLimit - plan.DownloadRoot.Length - 1 - OwnerSuffix.Length
                 : windowsRoots.Min(r => 259 - r.TrimEnd('\\', '/').Length - 1 - OwnerSuffix.Length);
+            return new(characters, Int32.MaxValue);
         }
-        return new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root}
-            .Min(r => (IsWindowsRoot(r) ? NewWindowsPathLimit : 4095) - r.TrimEnd('\\', '/').Length - 1 - OwnerSuffix.Length);
+
+        var budget = new PathBudget(Int32.MaxValue, Int32.MaxValue);
+        foreach (var root in new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root})
+        {
+            var prefix = root.TrimEnd('\\', '/') + "/" + OwnerSuffix;
+            budget = budget.Intersect(IsWindowsRoot(root)
+                ? new(NewWindowsPathLimit - prefix.Length, Int32.MaxValue)
+                : new(Int32.MaxValue, PosixPathLimit - Encoding.UTF8.GetByteCount(prefix)));
+        }
+        return budget;
     }
 
-    private static Int32 MinimumComponentLength(String name, Boolean extension)
+    private static PathBudget GetComponentBudget(LocalPathPlan plan) =>
+        new(255, plan.Version >= 2 && new[] {plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root}.Any(root => !IsWindowsRoot(root))
+                     ? 255 : Int32.MaxValue);
+
+    private static Int32 MinimumComponentLength(String name, Boolean extension, Boolean bytes)
     {
         var ext = extension ? Path.GetExtension(name) : "";
         var firstCharacterLength = Char.IsHighSurrogate(name[0]) && name.Length > 1 && Char.IsLowSurrogate(name[1]) ? 2 : 1;
-        return Math.Min(name.Length, firstCharacterLength + HashSuffixLength + ext.Length);
+        return bytes ? Math.Min(Encoding.UTF8.GetByteCount(name), Encoding.UTF8.GetByteCount(name[..firstCharacterLength]) + HashSuffixLength + Encoding.UTF8.GetByteCount(ext))
+            : Math.Min(name.Length, firstCharacterLength + HashSuffixLength + ext.Length);
     }
 
-    private static Int32 MinimumNestedLength(String path)
+    private static Int32 MinimumNestedLength(String path, Boolean bytes)
     {
         var parts = path.Split('/');
-        return parts.Select((p, i) => MinimumComponentLength(p, i == parts.Length - 1)).Sum() + parts.Length - 1;
+        return parts.Select((p, i) => MinimumComponentLength(p, i == parts.Length - 1, bytes)).Sum() + parts.Length - 1;
     }
 
-    private static Int32 GetDirectoryBudget(String directory, Int32 available, IReadOnlyCollection<String> descendants)
+    private static PathBudget GetDirectoryBudget(String directory, PathBudget available, PathBudget componentBudget, IReadOnlyCollection<String> descendants)
     {
-        var longest = descendants.Max(p => p.Length);
-        var minimum = descendants.Max(MinimumNestedLength);
         // Preserve the full leaf where possible. If that cannot fit, retain a useful
         // directory prefix and leave enough space to shorten every known descendant.
         // Even a one-character name may need a hash suffix after a collision. This is
         // capacity, not a minimum actual name length: names that fit stay unchanged.
-        var preferred = Math.Max(available - longest - 1, PreferredDirectoryLength);
-        var budget = Math.Min(255, Math.Min(preferred, available - minimum - 1));
-        if (budget < MinimumComponentLength(directory, false))
+        Int32 Limit(Int32 capacity, Boolean bytes)
+        {
+            var longest = descendants.Max(p => bytes ? Encoding.UTF8.GetByteCount(p) : p.Length);
+            var minimum = descendants.Max(p => MinimumNestedLength(p, bytes));
+            var preferred = Math.Max(capacity - longest - 1, PreferredDirectoryLength);
+            return Math.Min(preferred, capacity - minimum - 1);
+        }
+
+        var budget = new PathBudget(Limit(available.Characters, false), Limit(available.Bytes, true)).Intersect(componentBudget);
+        if (budget.Characters < MinimumComponentLength(directory, false, false) || budget.Bytes < MinimumComponentLength(directory, false, true))
+        {
             throw new PathTooLongException("The download roots and nested directories leave no room for a safe filename and control files. Use a shorter root or a shallower file layout.");
+        }
         return budget;
     }
 
@@ -403,10 +437,10 @@ public static class LocalPathHelper
             if (plan.DirectoryPaths.ContainsKey(source)) continue;
             var sourceParent = RelativeParent(source);
             var localParent = sourceParent.Length == 0 ? "" : plan.DirectoryPaths[sourceParent];
-            var available = GetRelativeBudget(plan) - plan.Directory!.Length - 1 - (localParent.Length == 0 ? 0 : localParent.Length + 1);
+            var available = GetRelativeBudget(plan).Subtract(plan.Directory + "/" + (localParent.Length == 0 ? "" : localParent + "/"));
             var descendants = paths.Where(p => p.StartsWith(source + "/", StringComparison.Ordinal)).Select(p => p[(source.Length + 1)..]).ToArray();
             var name = LastComponent(source);
-            var budget = GetDirectoryBudget(name, available, descendants);
+            var budget = GetDirectoryBudget(name, available, GetComponentBudget(plan), descendants);
             var identity = $"{torrentId:N}/{source}";
             var component = Fit(name, budget, identity, false);
             var candidate = localParent.Length == 0 ? component : localParent + "/" + component;
@@ -428,16 +462,31 @@ public static class LocalPathHelper
         return plan.Files.Values.SelectMany(f => ReservedPaths(plan.DownloadRoot, f.RelativePath)).Any(p => Overlaps(candidate, p));
     }
 
-    private static String Fit(String name, Int32 budget, String identity, Boolean extension)
+    private static String Fit(String name, PathBudget budget, String identity, Boolean extension)
     {
-        if (name.Length <= budget) return name;
+        if (budget.Fits(name))
+        {
+            return name;
+        }
         var ext = extension ? Path.GetExtension(name) : "";
         var suffix = "~" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity + name)))[..10].ToLowerInvariant();
-        var keep = budget - ext.Length - suffix.Length;
-        if (keep < 1) throw new PathTooLongException("The configured download roots leave no room for a safe filename and control files. Use a shorter root.");
-        // Avoid splitting a UTF-16 surrogate pair.
-        if (keep < name.Length && Char.IsHighSurrogate(name[keep - 1])) keep--;
-        if (keep < 1) throw new PathTooLongException("The path budget cannot preserve this filename.");
+        var prefixBudget = budget.Subtract(suffix + ext);
+        var keep = 0;
+        var bytes = 0;
+        // Retain whole Unicode scalars, satisfying UTF-16 and UTF-8 limits together.
+        foreach (var rune in name[..^ext.Length].EnumerateRunes())
+        {
+            if (keep + rune.Utf16SequenceLength > prefixBudget.Characters || bytes + rune.Utf8SequenceLength > prefixBudget.Bytes)
+            {
+                break;
+            }
+            keep += rune.Utf16SequenceLength;
+            bytes += rune.Utf8SequenceLength;
+        }
+        if (keep < 1)
+        {
+            throw new PathTooLongException("The configured download roots leave no room for a safe filename and control files. Use a shorter root.");
+        }
         return name[..keep].TrimEnd(' ', '.') + suffix + ext;
     }
 
@@ -495,11 +544,21 @@ public static class LocalPathHelper
                 var expectedParent = sourceParent.Length == 0 ? "" : plan.DirectoryPaths.GetValueOrDefault(sourceParent);
                 if (expectedParent == null || !String.Equals(RelativeParent(local), expectedParent, StringComparison.Ordinal))
                     throw new IOException("Nested directory escapes its saved parent.");
-                if (local.Split('/').Any(p => p.Length > 255) || plan.Directory!.Length + 1 + local.Length >= GetRelativeBudget(plan))
+                if (local.Split('/').Any(p => !GetComponentBudget(plan).Fits(p)) ||
+                    !GetRelativeBudget(plan).Subtract("/").Fits(plan.Directory + "/" + local))
+                {
                     throw new PathTooLongException("Saved nested directory exceeds the supported path budget.");
+                }
             }
         }
-        if (plan.Directory != null) ValidateComponent(plan.Directory);
+        if (plan.Directory != null)
+        {
+            ValidateComponent(plan.Directory);
+            if (plan.Version >= 2 && !GetComponentBudget(plan).Fits(plan.Directory))
+            {
+                throw new PathTooLongException("Saved torrent directory exceeds the supported component budget.");
+            }
+        }
         if (plan.Directory == null && plan.Files.Count != 1) throw new IOException("Flat download plans must own exactly one file.");
         var names = new HashSet<String>(PathComparer);
         foreach (var file in plan.Files.Values)
@@ -509,9 +568,11 @@ public static class LocalPathHelper
             if (plan.Directory == null && RelativeParent(file.RelativePath).Length != 0) throw new IOException("A flat download must be a direct child of the category folder.");
             if (plan.Directory != null && !file.RelativePath.Replace('\\', '/').StartsWith(plan.Directory + "/", StringComparison.Ordinal))
                 throw new IOException("Download path escapes its assigned directory.");
-            if (file.RelativePath.Length > GetRelativeBudget(plan) || file.RelativePath.Split('/', '\\').Any(p => p.Length > 255) ||
-                plan.Version >= 2 && LastComponent(file.RelativePath).Length + OwnerSuffix.Length > 255)
+            if (!GetRelativeBudget(plan).Fits(file.RelativePath) || file.RelativePath.Split('/', '\\').Any(p => !GetComponentBudget(plan).Fits(p)) ||
+                plan.Version >= 2 && !GetComponentBudget(plan).Fits(LastComponent(file.RelativePath) + OwnerSuffix))
+            {
                 throw new PathTooLongException("Saved download path exceeds the supported path budget.");
+            }
         }
     }
 
@@ -544,6 +605,11 @@ public static class LocalPathHelper
         catch (System.ComponentModel.DataAnnotations.ValidationException ex)
         {
             throw new IOException(ex.Message, ex);
+        }
+        if (!IsWindowsRoot(root) && (Encoding.UTF8.GetByteCount(root) > PosixPathLimit ||
+                                    root.Split('/', '\\').Any(part => Encoding.UTF8.GetByteCount(part) > 255)))
+        {
+            throw new PathTooLongException("A POSIX download root exceeds the supported UTF-8 byte budget. Use a shorter root.");
         }
     }
 
