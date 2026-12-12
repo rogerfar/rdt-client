@@ -322,10 +322,11 @@ public class DownloadStationDownloaderTest
     }
 
     [Theory]
-    [InlineData(DownloadStationTaskStatus.Finished)]
-    [InlineData(DownloadStationTaskStatus.Downloaded)]
-    [InlineData(DownloadStationTaskStatus.Seeding)]
-    public async Task Update_WhenCompleteAndFileExists_CompletesWithoutError(DownloadStationTaskStatus status)
+    [InlineData(DownloadStationTaskStatus.Finished, "http")]
+    [InlineData(DownloadStationTaskStatus.Finished, "https")]
+    [InlineData(DownloadStationTaskStatus.Downloaded, "https")]
+    [InlineData(DownloadStationTaskStatus.Seeding, "bt")]
+    public async Task Update_WhenCompleteAndFileExists_CompletesWithoutError(DownloadStationTaskStatus status, String type)
     {
         // Arrange
         var mocks = new Mocks();
@@ -334,7 +335,8 @@ public class DownloadStationDownloaderTest
         mocks.TaskEndpointMock.Setup(t => t.GetInfoAsync(mocks.Gid))
              .ReturnsAsync(new DownloadStationTask
              {
-                 Status = status
+                 Status = status,
+                 Type = type
              });
 
         var fileSystem = new MockFileSystem();
@@ -471,13 +473,15 @@ public class DownloadStationDownloaderTest
     }
 
     [Theory]
-    [InlineData("Film Test.mkv", "Film_Test.mkv")]
-    [InlineData("Film(2026).mkv", "Film_2026_.mkv")]
-    [InlineData("Film[2026].mkv", "Film_2026_.mkv")]
-    [InlineData("L'été & 猫 (é).mkv", "L'été_&_猫__é_.mkv")]
-    public async Task Update_WhenReportedFilenameMatches_RestoresOriginalName(String original, String reported)
+    [InlineData("http", "Film Test.mkv", "Film_Test.mkv")]
+    [InlineData("https", "Film Test.mkv", "Film_Test.mkv")]
+    [InlineData("HTTP", "Film(2026).mkv", "Film_2026_.mkv")]
+    [InlineData("HTTPS", "Film[2026].mkv", "Film_2026_.mkv")]
+    [InlineData("HtTpS", "L'été & 猫 (é).mkv", "L'été_&_猫__é_.mkv")]
+    public async Task Update_WhenReportedFilenameMatches_RestoresOriginalName(String type, String original, String reported)
     {
         var test = await ReconciliationTest.CreateAsync(original, reported);
+        test.Task.Type = type;
         var unrelated = test.FileSystem.Path.Combine(test.Folder, "other.mkv");
         test.FileSystem.AddFile(unrelated, new("1234567"));
 
@@ -506,8 +510,10 @@ public class DownloadStationDownloaderTest
         Assert.False(test.FileSystem.File.Exists(test.Source));
     }
 
-    [Fact]
-    public async Task Update_WithRealFileSystem_RenamesTheFileInPlace()
+    [Theory]
+    [InlineData("http")]
+    [InlineData("https")]
+    public async Task Update_WithRealFileSystem_RenamesTheFileInPlace(String type)
     {
         var test = new ReconciliationTest("L'été (猫).mkv", "L'été__猫_.mkv");
         var folder = Directory.CreateTempSubdirectory("rdt-downloadstation-");
@@ -524,7 +530,7 @@ public class DownloadStationDownloaderTest
             var taskJson = $$"""
                             {
                               "id": "{{test.Mocks.Gid}}",
-                              "type": "http",
+                              "type": "{{type}}",
                               "title": "{{Path.GetFileName(source)}}",
                               "size": "7",
                               "status": {{(Int32) DownloadStationTaskStatus.Finished}},
@@ -543,13 +549,19 @@ public class DownloadStationDownloaderTest
             listedTask.Status = DownloadStationTaskStatus.Downloaded;
             await downloader.Update();
             Assert.Empty(test.Completions);
-            Assert.True(File.Exists(source));
+            Assert.Equal("content", File.ReadAllText(source));
+            Assert.False(File.Exists(target));
+            test.Mocks.TaskEndpointMock.Verify(t => t.ListAsync(), Times.Never);
             listedTask.Status = DownloadStationTaskStatus.Finished;
             await downloader.Update();
 
             Assert.Null(Assert.Single(test.Completions).Error);
             Assert.Equal("content", File.ReadAllText(target));
             Assert.False(File.Exists(source));
+            Assert.Equal(target, Assert.Single(Directory.EnumerateFileSystemEntries(folder.FullName)));
+            test.Mocks.TaskEndpointMock.Verify(t => t.ListAsync(), Times.Once);
+            test.Mocks.TaskEndpointMock.Verify(t => t.CreateAsync(It.IsAny<DownloadStationTaskCreateRequest>()), Times.Never);
+            test.Mocks.TaskEndpointMock.Verify(t => t.DeleteAsync(It.IsAny<DownloadStationTaskDeleteRequest>()), Times.Never);
         }
         finally
         {
@@ -578,6 +590,7 @@ public class DownloadStationDownloaderTest
     public async Task Update_WhenSourceCannotBeVerified_LeavesFilesAlone(String scenario, String error)
     {
         var test = await ReconciliationTest.CreateAsync();
+        test.Task.Type = "https";
 
         switch (scenario)
         {
@@ -644,6 +657,7 @@ public class DownloadStationDownloaderTest
     public async Task Update_WhenHttpTaskIsNotFinal_DoesNotRename(DownloadStationTaskStatus status, Int64 transferred)
     {
         var test = await ReconciliationTest.CreateAsync();
+        test.Task.Type = "https";
         test.Task.Status = status;
         test.Task.Additional!.Transfer = new() { SizeDownloaded = transferred };
         var progress = new List<DownloadProgressEventArgs>();
@@ -673,12 +687,33 @@ public class DownloadStationDownloaderTest
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("unknown")]
+    [InlineData("bt")]
+    [InlineData("ftp")]
+    [InlineData("nzb")]
+    [InlineData("emule")]
+    public async Task Update_WhenFinishedTaskIsNotHttp_DoesNotRename(String? type)
+    {
+        var test = await ReconciliationTest.CreateAsync();
+        test.Task.Type = type;
+
+        await test.Downloader.Update();
+
+        Assert.Contains("no file was found", Assert.Single(test.Completions).Error!);
+        Assert.Equal("content", test.FileSystem.File.ReadAllText(test.Source));
+        Assert.False(test.FileSystem.File.Exists(test.Target));
+        test.Mocks.TaskEndpointMock.Verify(t => t.ListAsync(), Times.Never);
+    }
+
+    [Theory]
     [InlineData("API error")]
     [InlineData("incomplete list")]
     [InlineData("current task changed")]
     public async Task Update_WhenCollisionCheckCannotConfirmOwnership_DoesNotRename(String scenario)
     {
         var test = await ReconciliationTest.CreateAsync();
+        test.Task.Type = "https";
 
         if (scenario == "API error")
         {
@@ -710,6 +745,7 @@ public class DownloadStationDownloaderTest
         await first.Start(first.Downloader);
         await second.Start(second.Downloader);
         first.FileSystem.AddFile(first.Source, new("content"));
+        second.Task.Type = "https";
         second.Task.Title = "Film[2026].mkv";
         second.Task.Additional!.File = [new() { Filename = "Film_2026_.mkv", Size = 7, SizeDownloaded = 7 }];
         var listing = new DownloadStationTaskListResponse { Total = 2, Task = [first.Task, second.Task] };
@@ -735,6 +771,7 @@ public class DownloadStationDownloaderTest
     public async Task Update_WhenTargetAlreadyExists_PreservesBothFiles(Boolean appearsDuringVerification)
     {
         var test = await ReconciliationTest.CreateAsync();
+        test.Task.Type = "https";
 
         if (appearsDuringVerification)
         {
@@ -818,10 +855,13 @@ public class DownloadStationDownloaderTest
         file.Verify(f => f.Move(test.Source, test.Target, false), Times.Once);
     }
 
-    [Fact]
-    public async Task Update_WhenHttpTaskStaysDownloaded_ReportsOneErrorWithoutMoving()
+    [Theory]
+    [InlineData("http")]
+    [InlineData("https")]
+    public async Task Update_WhenHttpTaskStaysDownloaded_ReportsOneErrorWithoutMoving(String type)
     {
         var test = await ReconciliationTest.CreateAsync();
+        test.Task.Type = type;
         test.Task.Status = DownloadStationTaskStatus.Downloaded;
 
         for (var poll = 0; poll < 20; poll++)
@@ -841,6 +881,7 @@ public class DownloadStationDownloaderTest
     public async Task Update_WithoutAProvenCleanStart_PreservesMatchingFile(Boolean adopt)
     {
         var test = new ReconciliationTest();
+        test.Task.Type = "https";
         test.FileSystem.AddFile(test.Source, new("content"));
         var downloader = test.CreateDownloader(test.FileSystem, gid: adopt ? test.Mocks.Gid : null);
 

@@ -595,7 +595,8 @@ public class DownloadStationDownloader : IDownloader
     }
 
     private static Boolean IsHttpTask(DownloadStationTask task) =>
-        String.Equals(task.Type, "http", StringComparison.OrdinalIgnoreCase);
+        String.Equals(task.Type, "http", StringComparison.OrdinalIgnoreCase) ||
+        String.Equals(task.Type, "https", StringComparison.OrdinalIgnoreCase);
 
     // The transfer counter and intermediate statuses do not prove that DSM has finalized the output.
     private static Boolean CanReconcile(DownloadStationTask task) =>
