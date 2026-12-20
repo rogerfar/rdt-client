@@ -214,7 +214,7 @@ public class TorrentRunner(
                         download,
                         download.Torrent);
 
-                    if (download.RetryCount < download.Torrent.DownloadRetryAttempts)
+                    if (downloadClient.CanRetry && download.RetryCount < download.Torrent.DownloadRetryAttempts)
                     {
                         Log($"Retrying download", download, download.Torrent);
 

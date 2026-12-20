@@ -1,7 +1,7 @@
-FROM mcr.microsoft.com/devcontainers/dotnet:2-10.0-noble
+FROM mcr.microsoft.com/devcontainers/dotnet:3.0.1-11.0-resolute
 
 ARG NODE_MAJOR=22
-ARG ANGULAR_CLI_VERSION=21
+ARG ANGULAR_CLI_VERSION=22
 
 RUN curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash - \
     && apt-get update \
