@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.146] - 2026-12-20
+### Fixed
+- Fixed Premiumize torrents being reported as stalled while downloading. Stall detection now uses Premiumize progress over time (stalled after 20 minutes without progress) instead of seeders, which Premiumize does not provide. The qBittorrent API reports a placeholder size for Premiumize transfers so tools like Cleanuparr see progress, and the web UI shows an estimated %/min instead of a speed.
+- Fixed the provider (`ClientKind`) not being saved when torrent data was updated, so provider-specific behavior was lost after a reload from the database.
+
+## [2.0.145] - 2026-12-20
+### Fixed
+- Restore the expected filename for completed HTTP and HTTPS downloads renamed by Synology Download Station when the file can be safely verified.
+
+## [2.0.144] - 2026-12-10
+### Fixed
+- Fixed Debrid-Link torrents with status 8 (seeding, finished) showing "Debrid error: 8" instead of being treated as finished.
+- Fixed the profile page showing an empty "Error saving" notification.
+
+### Changed
+- Upgraded SharpCompress to 0.50.12 and moved unpacking to its new archive API. Unpack progress is now aggregated across all files in an archive.
+- Upgraded to .NET 11, including the Docker image and the dev container.
+
 ## [2.0.143] - 2026-10-18
 ### Added
 - Added a download speed limit slider to the navbar when the Bezzad downloader is selected, plus a setting for the slider's maximum.

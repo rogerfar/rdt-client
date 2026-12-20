@@ -1,0 +1,4 @@
+# Files that run inside Linux containers must keep LF line endings, even when checked out on Windows
+# (s6 rejects service files with CRLF, e.g. 'invalid .../type: must be oneshot, longrun, or bundle').
+root/** text eol=lf
+*.sh text eol=lf

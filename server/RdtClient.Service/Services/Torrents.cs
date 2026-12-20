@@ -970,7 +970,7 @@ public class Torrents(
 
         var filePath = DownloadHelper.GetDownloadPath(downloadPath, download.Torrent!, download);
 
-        if (filePath != null)
+        if (filePath != null && download.Torrent!.DownloadClient != Data.Enums.DownloadClient.DownloadStation)
         {
             Log($"Deleting {filePath}", download, download.Torrent);
 
@@ -1299,7 +1299,8 @@ public class Torrents(
                    torrent.RdEnded,
                    torrent.RdSpeed,
                    torrent.RdSeeders,
-                   torrent.RdFiles);
+                   torrent.RdFiles,
+                   torrent.ClientKind);
     }
 
     private void Log(String message, Download? download, Torrent? torrent)
@@ -1365,5 +1366,6 @@ public class Torrents(
         DateTimeOffset? RdEnded,
         Int64? RdSpeed,
         Int64? RdSeeders,
-        String? RdFiles);
+        String? RdFiles,
+        Provider? ClientKind);
 }
