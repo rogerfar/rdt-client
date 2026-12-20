@@ -41,6 +41,8 @@ public class Torrents(
 
     private static readonly SemaphoreSlim TorrentResetLock = new(1, 1);
 
+    private static readonly TimeSpan TorBoxListingGracePeriod = TimeSpan.FromMinutes(15);
+
     private static readonly JsonSerializerOptions JsonSerializerOptions = new()
     {
         ReferenceHandler = ReferenceHandler.IgnoreCycles
@@ -836,7 +838,11 @@ public class Torrents(
             {
                 var rdTorrent = torrent.RdId != null && providerTorrentsById.TryGetValue(torrent.RdId, out var providerTorrent) ? providerTorrent : null;
 
-                if (rdTorrent == null && settings.Current.Provider.AutoDelete && torrent.RdStatus != TorrentStatus.Queued && torrent.RdStatus != TorrentStatus.Finished)
+                if (rdTorrent == null
+                    && settings.Current.Provider.AutoDelete
+                    && torrent.RdStatus != TorrentStatus.Queued
+                    && torrent.RdStatus != TorrentStatus.Finished
+                    && !IsAwaitingTorBoxListing(torrent))
                 {
                     await Delete(torrent.TorrentId, true, false, true);
                 }
@@ -964,7 +970,7 @@ public class Torrents(
 
         var filePath = DownloadHelper.GetDownloadPath(downloadPath, download.Torrent!, download);
 
-        if (filePath != null)
+        if (filePath != null && download.Torrent!.DownloadClient != Data.Enums.DownloadClient.DownloadStation)
         {
             Log($"Deleting {filePath}", download, download.Torrent);
 
@@ -1231,6 +1237,25 @@ public class Torrents(
         }
     }
 
+    /// <summary>
+    ///     TorBox's list endpoints can lag behind adds and starts by minutes, so a TorBox torrent that is still tracked by hash, or
+    ///     was created on TorBox recently, being absent from the lists does not mean it was deleted.
+    /// </summary>
+    private Boolean IsAwaitingTorBoxListing(Torrent torrent)
+    {
+        if (settings.Current.Provider.Provider != Provider.TorBox || torrent.Type != DownloadType.Torrent || String.IsNullOrWhiteSpace(torrent.RdId))
+        {
+            return false;
+        }
+
+        if (torrent.RdId.Equals(torrent.Hash, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return torrent.RdAdded == null || torrent.RdAdded > DateTimeOffset.UtcNow - TorBoxListingGracePeriod;
+    }
+
     private static Dictionary<String, Torrent> CreateTorrentLookupByRdId(IEnumerable<Torrent> torrents)
     {
         var lookup = new Dictionary<String, Torrent>(StringComparer.Ordinal);
@@ -1274,7 +1299,8 @@ public class Torrents(
                    torrent.RdEnded,
                    torrent.RdSpeed,
                    torrent.RdSeeders,
-                   torrent.RdFiles);
+                   torrent.RdFiles,
+                   torrent.ClientKind);
     }
 
     private void Log(String message, Download? download, Torrent? torrent)
@@ -1340,5 +1366,6 @@ public class Torrents(
         DateTimeOffset? RdEnded,
         Int64? RdSpeed,
         Int64? RdSeeders,
-        String? RdFiles);
+        String? RdFiles,
+        Provider? ClientKind);
 }
