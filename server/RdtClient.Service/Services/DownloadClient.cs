@@ -19,6 +19,8 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
 
     public String? Error { get; private set; }
 
+    internal Boolean CanRetry => Downloader is not DownloadStationDownloader { PreventRetry: true };
+
     public Int64 Speed { get; private set; }
     public Int64 BytesTotal { get; private set; }
     public Int64 BytesDone { get; private set; }
@@ -53,12 +55,17 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 downloadPath = DebridLinkClient.GetSymlinkPath(torrent, download);
             }
 
+            if (torrent.ClientKind == Provider.HIGHWAY && Type == Data.Enums.DownloadClient.Symlink)
+            {
+                downloadPath = HighwayDebridClient.GetSymlinkPath(torrent, download);
+            }
+
             if (filePath == null || downloadPath == null)
             {
                 throw new("Invalid download path");
             }
 
-            if (Type != Data.Enums.DownloadClient.Symlink)
+            if (Type is not (Data.Enums.DownloadClient.Symlink or Data.Enums.DownloadClient.DownloadStation))
             {
                 await FileHelper.Delete(filePath);
             }
@@ -76,6 +83,12 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 ? DownloadHelper.GetExpectedFileSize(torrent, download)
                 : null;
 
+            // Some providers hand back a dynamically generated, streamed download (e.g. HIGHWAY's on-the-fly
+            // folder ZIP) without a Content-Length header, so the downloader can never report a real total and
+            // progress gets stuck at 0%. When this is the torrent's only download it represents the whole
+            // transfer, so the provider's own reported total size is a good stand-in.
+            var fallbackBytesTotal = torrent.Downloads.Count == 1 ? torrent.RdSize ?? 0 : 0;
+
             Downloader.DownloadComplete += (_, args) =>
             {
                 Finished = true;
@@ -91,7 +104,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
             {
                 Speed = args.Speed;
                 BytesDone = args.BytesDone;
-                BytesTotal = args.BytesTotal;
+                BytesTotal = args.BytesTotal > 0 ? args.BytesTotal : fallbackBytesTotal;
 
                 var bytesAdded = BytesDone - LastBytesDone;
 
@@ -106,7 +119,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
         }
         catch (Exception ex)
         {
-            if (Downloader != null)
+            if (Downloader != null && CanRetry)
             {
                 await Downloader.Cancel();
             }
@@ -134,7 +147,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 return $"Downloaded file was not found at {filePath} after the download reported success.";
             }
 
-            var tolerance = Math.Max(64 * 1024, (Int64)(expectedFileSize * 0.01));
+            var tolerance = Math.Max(64 * 1024, (Int64) (expectedFileSize * 0.01));
 
             if (Math.Abs(fileInfo.Length - expectedFileSize) > tolerance)
             {

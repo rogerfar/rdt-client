@@ -10,6 +10,23 @@ public class TorrentPayloadDataTests : IAsyncLifetime
 {
     private readonly String _databasePath = Path.Combine(Path.GetTempPath(), $"rdt-client-payload-data-{Guid.NewGuid():N}.sqlite");
 
+    public Task InitializeAsync()
+    {
+        return Task.CompletedTask;
+    }
+
+    public Task DisposeAsync()
+    {
+        SqliteConnection.ClearAllPools();
+
+        if (File.Exists(_databasePath))
+        {
+            File.Delete(_databasePath);
+        }
+
+        return Task.CompletedTask;
+    }
+
     [Fact]
     public async Task Add_ShouldCreatePayloadRow_AndDetailReadShouldIncludePayload()
     {
@@ -145,23 +162,6 @@ public class TorrentPayloadDataTests : IAsyncLifetime
 
         Assert.Equal(Provider.Premiumize, torrent.ClientKind);
         Assert.Equal(42, torrent.RdProgress);
-    }
-
-    public Task InitializeAsync()
-    {
-        return Task.CompletedTask;
-    }
-
-    public Task DisposeAsync()
-    {
-        SqliteConnection.ClearAllPools();
-
-        if (File.Exists(_databasePath))
-        {
-            File.Delete(_databasePath);
-        }
-
-        return Task.CompletedTask;
     }
 
     private DataContext CreateContext()

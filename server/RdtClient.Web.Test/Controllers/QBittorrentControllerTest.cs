@@ -12,14 +12,14 @@ public class QBittorrentControllerTest
 {
     private readonly QBittorrentController _controller;
     private readonly Mock<QBittorrent> _qBittorrentMock;
-    private readonly Mock<Torrents> _torrentsMock;
     private readonly TestSettings _settings;
+    private readonly Mock<Torrents> _torrentsMock;
 
     public QBittorrentControllerTest()
     {
         _settings = new();
         _qBittorrentMock = new(new Mock<ILogger<QBittorrent>>().Object, _settings, null!, null!, null!, new TorrentRunnerState(), new PremiumizeProgressTracker());
-        _torrentsMock = new(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, _settings, new TorrentRunnerState());
+        _torrentsMock = new(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, _settings, new TorrentRunnerState());
 
         _controller = new(new Mock<ILogger<QBittorrentController>>().Object,
                           _qBittorrentMock.Object,

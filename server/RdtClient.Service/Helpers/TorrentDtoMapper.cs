@@ -186,14 +186,14 @@ public static class TorrentDtoMapper
 
             if (downloadingCount > 0)
             {
-                var progress = downloadingBytesTotal == 0 ? 0 : (Double)downloadingBytesDone / downloadingBytesTotal * 100;
+                var progress = downloadingBytesTotal == 0 ? 0 : ((Double) downloadingBytesDone / downloadingBytesTotal) * 100;
 
                 return $"Downloading file {downloadingCount + downloadedCount}/{torrent.Downloads.Count} ({progress:0.00}% - {FileSizeHelper.FormatSize(downloadingSpeed)}/s)";
             }
 
             if (unpackingCount > 0)
             {
-                var progress = unpackingBytesTotal == 0 ? 0 : (Double)unpackingBytesDone / unpackingBytesTotal * 100;
+                var progress = unpackingBytesTotal == 0 ? 0 : ((Double) unpackingBytesDone / unpackingBytesTotal) * 100;
 
                 return $"Extracting file {unpackingCount + unpackedCount}/{torrent.Downloads.Count} ({progress:0.00}%)";
             }
