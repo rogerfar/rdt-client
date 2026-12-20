@@ -151,7 +151,7 @@ public static class DownloadHelper
     ///     the name, the download's restricted link decides. Without a link that identifies the file, the first match is
     ///     used, as before.
     /// </summary>
-    private static DebridClientFile? FindTorrentFile(Torrent torrent, Download download, String fileName)
+    internal static DebridClientFile? FindTorrentFile(Torrent torrent, Download download, String fileName)
     {
         var matchingTorrentFiles = torrent.Files.Where(m => m.Path.EndsWith(fileName)).Where(m => !String.IsNullOrWhiteSpace(m.Path)).ToList();
 

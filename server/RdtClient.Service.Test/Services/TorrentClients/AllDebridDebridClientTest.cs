@@ -4,6 +4,8 @@ using Moq;
 using Newtonsoft.Json;
 using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
+using RdtClient.Data.Models.DebridClient;
+using RdtClient.Service.Helpers;
 using RdtClient.Service.Services;
 using RdtClient.Service.Services.DebridClients;
 using File = AllDebridNET.File;
@@ -516,6 +518,44 @@ public class AllDebridDebridClientTest
 
         mocks.FileFilterMock.Verify(f => f.IsDownloadable(torrent, "file-1.txt", 100));
         mocks.FileFilterMock.Verify(f => f.IsDownloadable(torrent, "file-2.txt", 100));
+    }
+
+    [Fact]
+    public void GetSymlinkPath_WhenSameFileNameInSeveralFolders_UsesFileWithSameDownloadLink()
+    {
+        // Arrange
+        var torrent = new Torrent
+        {
+            RdName = "Torrent Name",
+            RdFiles = JsonConvert.SerializeObject(new List<DebridClientFile>
+            {
+                new()
+                {
+                    Path = "Disc 1/Subs/English.srt",
+                    DownloadLink = "https://alldebrid.com/f/aaa"
+                },
+                new()
+                {
+                    Path = "Disc 2/Subs/English.srt",
+                    DownloadLink = "https://alldebrid.com/f/bbb"
+                }
+            })
+        };
+
+        var download = new Download
+        {
+            Path = "https://alldebrid.com/f/bbb",
+            Link = "https://cdn.alldebrid.com/xyz/English.srt",
+            FileName = "English.srt"
+        };
+
+        // Act
+        var symlinkPath = AllDebridDebridClient.GetSymlinkPath(torrent, download);
+        var downloadPath = DownloadHelper.GetDownloadPath(torrent, download);
+
+        // Assert
+        Assert.Equal("Torrent Name/Disc 2/Subs/English.srt", symlinkPath!.Replace('\\', '/'));
+        Assert.Equal(downloadPath!.Replace('\\', '/'), symlinkPath.Replace('\\', '/'));
     }
 
     private class Mocks

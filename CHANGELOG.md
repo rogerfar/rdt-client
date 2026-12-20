@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed TorBox torrents failing with "TorBox API did not return torrent ID" and "DIFF_ISSUE: Download already queued" when all TorBox active slots are in use. Queued adds are now tracked by hash, started when a slot frees up, and deleted through the TorBox queue.
 - TorBox torrents that are not yet listed by TorBox, or were created less than 15 minutes ago, are no longer removed by AutoDelete.
 - The torrent lifetime of TorBox torrents no longer runs while TorBox holds the download in its queue, and is measured from when TorBox starts the download.
+- Fixed files that share a name in different folders of a torrent (for example `Track 001.mp3` in every folder of an audiobook pack) all being downloaded to the first file's folder, overwriting each other and failing with `UNIQUE constraint failed: Downloads.TorrentId, Downloads.Path`. For TorBox, AllDebrid, DebridLink and HIGHWAY the download link now identifies the right file, including the symlink source for AllDebrid and HIGHWAY.
 
 ## [2.0.146] - 2026-12-20
 ### Fixed
