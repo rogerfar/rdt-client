@@ -7,7 +7,14 @@ using RdtClient.Service.Helpers;
 
 namespace RdtClient.Service.Services;
 
-public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authentication authentication, Torrents torrents, Downloads downloads, ITorrentRunnerState runnerState, IPremiumizeProgressTracker premiumizeProgressTracker)
+public class QBittorrent(
+    ILogger<QBittorrent> logger,
+    ISettings settings,
+    Authentication authentication,
+    Torrents torrents,
+    Downloads downloads,
+    ITorrentRunnerState runnerState,
+    IPremiumizeProgressTracker premiumizeProgressTracker)
 {
     public async Task<Boolean> AuthLogin(String userName, String password)
     {
@@ -239,7 +246,7 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
             var rdProgress = Math.Clamp(torrent.RdProgress ?? 0.0, 0.0, 100.0) / 100.0;
             var bytesTotal = torrent.RdSize ?? 0;
             var speed = torrent.RdSpeed ?? 0;
-            var bytesDone = (Int64) (bytesTotal * rdProgress);
+            var bytesDone = (Int64)(bytesTotal * rdProgress);
 
             if (torrent.ClientKind == Provider.Premiumize && bytesTotal == 0)
             {
@@ -253,13 +260,13 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
             {
                 progress = 1.0;
             }
-            else if (torrent.Downloads is {Count: > 0})
+            else if (torrent.Downloads is { Count: > 0 })
             {
                 var dlStats = torrent.Downloads.Select(m => torrents.GetDownloadStats(m.DownloadId)).ToList();
                 var dlBytesDone = dlStats.Sum(m => m.BytesDone);
                 var dlBytesTotal = dlStats.Sum(m => m.BytesTotal);
-                speed = (Int32) (dlStats.Any() ? dlStats.Average(m => m.Speed) : 0);
-                var downloadProgress = dlBytesTotal > 0 ? Math.Clamp((Double) dlBytesDone / dlBytesTotal, 0.0, 1.0) : 0;
+                speed = (Int32)(dlStats.Any() ? dlStats.Average(m => m.Speed) : 0);
+                var downloadProgress = dlBytesTotal > 0 ? Math.Clamp((Double)dlBytesDone / dlBytesTotal, 0.0, 1.0) : 0;
 
                 if (rdProgress >= 1.0 && downloadProgress >= 1.0)
                 {
@@ -286,7 +293,7 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
             {
                 var startTime = torrent.Retry > torrent.Added ? torrent.Retry.Value : torrent.Added;
                 var elapsed = DateTimeOffset.UtcNow - startTime;
-                var totalEstimatedTime = TimeSpan.FromTicks((Int64) (elapsed.Ticks / progress));
+                var totalEstimatedTime = TimeSpan.FromTicks((Int64)(elapsed.Ticks / progress));
                 remaining = totalEstimatedTime - elapsed;
             }
 
@@ -304,7 +311,7 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
                 Dlspeed = speed,
                 Downloaded = bytesDone,
                 DownloadedSession = bytesDone,
-                Eta = (Int64) remaining.TotalSeconds,
+                Eta = (Int64)remaining.TotalSeconds,
                 FlPiecePrio = false,
                 ForceStart = false,
                 Hash = torrent.Hash,
@@ -318,7 +325,7 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
                 NumLeechs = 1,
                 NumSeeds = torrent.RdSeeders ?? 1,
                 Priority = ++prio,
-                Progress = (Single) progress,
+                Progress = (Single)progress,
                 Ratio = 1,
                 RatioLimit = 1,
                 SavePath = downloadPath,
@@ -329,7 +336,7 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
                 State = "downloading",
                 SuperSeeding = false,
                 Tags = "",
-                TimeActive = (Int64) (DateTimeOffset.UtcNow - torrent.Added).TotalSeconds,
+                TimeActive = (Int64)(DateTimeOffset.UtcNow - torrent.Added).TotalSeconds,
                 TotalSize = bytesTotal,
                 Tracker = "udp://tracker.opentrackr.org:1337",
                 UpLimit = -1,
@@ -546,21 +553,27 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
         }
 
         var matches = plan.Files.Where(assignment =>
-        {
-            var sourcePath = assignment.Value.ProviderPath;
-            if (sourcePath == null)
-            {
-                // Older frozen plans have no source identity. Recover it only from a
-                // uniquely matched download; never change the saved destination.
-                var download = torrent.Downloads.SingleOrDefault(item => item.DownloadId == assignment.Key);
-                if (download != null)
-                {
-                    sourcePath = ProviderFileIdentity.ResolvePath(torrent, download);
-                }
-                sourcePath ??= ProviderFileIdentity.ResolvePathByFileName(torrent, assignment.Value.OriginalFileName);
-            }
-            return sourcePath != null && ProviderFileIdentity.PathEquals(sourcePath, providerPath);
-        }).Select(assignment => assignment.Value).ToList();
+                          {
+                              var sourcePath = assignment.Value.ProviderPath;
+
+                              if (sourcePath == null)
+                              {
+                                  // Older frozen plans have no source identity. Recover it only from a
+                                  // uniquely matched download; never change the saved destination.
+                                  var download = torrent.Downloads.SingleOrDefault(item => item.DownloadId == assignment.Key);
+
+                                  if (download != null)
+                                  {
+                                      sourcePath = ProviderFileIdentity.ResolvePath(torrent, download);
+                                  }
+
+                                  sourcePath ??= ProviderFileIdentity.ResolvePathByFileName(torrent, assignment.Value.OriginalFileName);
+                              }
+
+                              return sourcePath != null && ProviderFileIdentity.PathEquals(sourcePath, providerPath);
+                          })
+                          .Select(assignment => assignment.Value)
+                          .ToList();
 
         return matches.Count == 1 ? matches[0].RelativePath.Replace('\\', '/') : providerPath;
     }
@@ -597,7 +610,7 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
             var dlStats = torrent.Downloads.Select(m => torrents.GetDownloadStats(m.DownloadId)).ToList();
             bytesDone = dlStats.Sum(m => m.BytesDone);
             bytesTotal = dlStats.Sum(m => m.BytesTotal);
-            speed = (Int32) (dlStats.Any() ? dlStats.Average(m => m.Speed) : 0);
+            speed = (Int32)(dlStats.Any() ? dlStats.Average(m => m.Speed) : 0);
         }
 
         var result = new TorrentProperties
@@ -626,7 +639,7 @@ public class QBittorrent(ILogger<QBittorrent> logger, ISettings settings, Authen
             Seeds = 100,
             SeedsTotal = 100,
             ShareRatio = 9999,
-            TimeElapsed = (Int64) (DateTimeOffset.UtcNow - torrent.Added).TotalSeconds,
+            TimeElapsed = (Int64)(DateTimeOffset.UtcNow - torrent.Added).TotalSeconds,
             TotalDownloaded = bytesDone,
             TotalDownloadedSession = bytesDone,
             TotalSize = bytesTotal,

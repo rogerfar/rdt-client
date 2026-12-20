@@ -90,7 +90,7 @@ public class HighwayDebridClientTest
     public async Task AddTorrentMagnet_Throws_WhenNoIdReturned()
     {
         var clientMock = CreateClient();
-        clientMock.Protected().Setup<Task<Transfer?>>("PostTransfer", ItExpr.IsAny<HttpContent>()).ReturnsAsync((Transfer?) null);
+        clientMock.Protected().Setup<Task<Transfer?>>("PostTransfer", ItExpr.IsAny<HttpContent>()).ReturnsAsync((Transfer?)null);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => clientMock.Object.AddTorrentMagnet("magnet:?xt=urn:btih:0123"));
     }
@@ -164,7 +164,7 @@ public class HighwayDebridClientTest
 
         clientMock.Protected()
                   .Setup<Task<Transfer?>>("GetTransfer", ItExpr.IsAny<String>(), ItExpr.IsAny<String>())
-                  .ReturnsAsync((Transfer?) null);
+                  .ReturnsAsync((Transfer?)null);
 
         var result = await clientMock.Object.UpdateData(torrent, null);
 
@@ -535,7 +535,7 @@ public class HighwayDebridClientTest
 
         clientMock.Protected()
                   .Setup<Task<Transfer?>>("GetTransfer", ItExpr.IsAny<String>(), ItExpr.IsAny<String>())
-                  .ReturnsAsync((Transfer?) null);
+                  .ReturnsAsync((Transfer?)null);
 
         var ex = await Assert.ThrowsAsync<Exception>(() => clientMock.Object.Unrestrict(torrent, "highway://4213/torrent/zip"));
         Assert.Contains("was not found", ex.Message);
@@ -742,7 +742,7 @@ public class HighwayDebridClientTest
     public async Task GetUser_FallsBackToStub_WhenStatsUnavailable()
     {
         var clientMock = CreateClient();
-        clientMock.Protected().Setup<Task<Stats?>>("GetStats").ReturnsAsync((Stats?) null);
+        clientMock.Protected().Setup<Task<Stats?>>("GetStats").ReturnsAsync((Stats?)null);
 
         var user = await clientMock.Object.GetUser();
 

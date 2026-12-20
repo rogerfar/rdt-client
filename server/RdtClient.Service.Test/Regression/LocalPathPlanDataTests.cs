@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using RdtClient.Data.Data;
 using RdtClient.Data.Enums;
-using RdtClient.Data.Models.Data;
 using RdtClient.Data.Models.Internal;
 using RdtClient.Service.Helpers;
 
@@ -42,32 +41,33 @@ public class LocalPathPlanDataTests : IAsyncLifetime
             Assert.DoesNotContain("LocalPathPlan", oldColumns);
 
             // Insert through the previous schema: the current EF model already includes the new columns.
-            await migrationContext.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO Torrents (
-                    TorrentId, Hash, Category, DownloadAction, FinishedAction, FinishedActionDelay,
-                    HostDownloadAction, DownloadMinSize, DownloadClient, Added, Completed, Type, IsFile,
-                    RetryCount, DownloadRetryAttempts, TorrentRetryAttempts, DeleteOnError, Lifetime,
-                    RdName, ClientKind, RdStatus, RdFiles, Error
-                ) VALUES (
-                    {torrentId}, {"legacy-layout-hash"}, {"tv-sonarr"}, {(Int32) TorrentDownloadAction.DownloadAll},
-                    {(Int32) TorrentFinishedAction.None}, 0, {(Int32) TorrentHostDownloadAction.DownloadAll},
-                    0, {(Int32) DownloadClient.Aria2c}, {added}, {completed}, {(Int32) DownloadType.Torrent},
-                    0, 2, 3, 4, 0, 0, {name}, {(Int32) Provider.AllDebrid}, {(Int32) TorrentStatus.Finished},
-                    {providerFiles}, {"original error"}
-                );
-                """);
+            await migrationContext.Database.ExecuteSqlAsync($"""
+                                                                        INSERT INTO Torrents (
+                                                                            TorrentId, Hash, Category, DownloadAction, FinishedAction, FinishedActionDelay,
+                                                                            HostDownloadAction, DownloadMinSize, DownloadClient, Added, Completed, Type, IsFile,
+                                                                            RetryCount, DownloadRetryAttempts, TorrentRetryAttempts, DeleteOnError, Lifetime,
+                                                                            RdName, ClientKind, RdStatus, RdFiles, Error
+                                                                        ) VALUES (
+                                                                            {torrentId}, {"legacy-layout-hash"}, {"tv-sonarr"}, {(Int32)TorrentDownloadAction.DownloadAll},
+                                                                            {(Int32)TorrentFinishedAction.None}, 0, {(Int32)TorrentHostDownloadAction.DownloadAll},
+                                                                            0, {(Int32)DownloadClient.Aria2c}, {added}, {completed}, {(Int32)DownloadType.Torrent},
+                                                                            0, 2, 3, 4, 0, 0, {name}, {(Int32)Provider.AllDebrid}, {(Int32)TorrentStatus.Finished},
+                                                                            {providerFiles}, {"original error"}
+                                                                        );
+                                                                        """);
 
-            await migrationContext.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO TorrentPayloads (TorrentId, Content) VALUES ({torrentId}, {payload});
-                """);
+            await migrationContext.Database.ExecuteSqlAsync($"""
+                                                                        INSERT INTO TorrentPayloads (TorrentId, Content) VALUES ({torrentId}, {payload});
+                                                                        """);
 
-            await migrationContext.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO Downloads (DownloadId, TorrentId, Path, Added, Completed, RetryCount, FileName)
-                VALUES ({downloadId}, {torrentId}, {restrictedLink}, {added}, {completed}, 1, {"Existing.Episode.mkv"});
-                """);
+            await migrationContext.Database.ExecuteSqlAsync($"""
+                                                                        INSERT INTO Downloads (DownloadId, TorrentId, Path, Added, Completed, RetryCount, FileName)
+                                                                        VALUES ({downloadId}, {torrentId}, {restrictedLink}, {added}, {completed}, 1, {"Existing.Episode.mkv"});
+                                                                        """);
 
             await migrator.MigrateAsync(LocalPathMigration);
             Assert.Contains(LocalPathMigration, await migrationContext.Database.GetAppliedMigrationsAsync());
+
             // The current model may include later additive download metadata columns.
             await migrator.MigrateAsync();
         }
@@ -115,13 +115,20 @@ public class LocalPathPlanDataTests : IAsyncLifetime
         {
             await writeContext.Database.MigrateAsync();
             var torrentData = new TorrentData(writeContext);
-            var torrent = await torrentData.Add("provider-id", "layout-hash", "magnet:?xt=urn:btih:layout-hash", false,
-                                                DownloadType.Torrent, DownloadClient.Aria2c, new Torrent
+
+            var torrent = await torrentData.Add("provider-id",
+                                                "layout-hash",
+                                                "magnet:?xt=urn:btih:layout-hash",
+                                                false,
+                                                DownloadType.Torrent,
+                                                DownloadClient.Aria2c,
+                                                new()
                                                 {
                                                     Category = "tv-sonarr",
                                                     RdName = "www.UIndex.org - Original Provider Name",
                                                     LocalPathOptions = options
                                                 });
+
             torrentId = torrent.TorrentId;
             await torrentData.UpdateLocalPathPlan(torrentId, serializedPlan);
         }
@@ -144,6 +151,7 @@ public class LocalPathPlanDataTests : IAsyncLifetime
         Assert.Equal(plan.Aria2Root, reloadedPlan.Aria2Root);
         Assert.Equal(plan.Directory, reloadedPlan.Directory);
         Assert.Equal(plan.Files.Count, reloadedPlan.Files.Count);
+
         foreach (var (downloadId, file) in plan.Files)
         {
             Assert.True(reloadedPlan.Files.TryGetValue(downloadId, out var reloadedFile));
@@ -170,7 +178,8 @@ public class LocalPathPlanDataTests : IAsyncLifetime
         await using (var writeContext = CreateContext())
         {
             await writeContext.Database.MigrateAsync();
-            writeContext.Torrents.Add(new Torrent
+
+            writeContext.Torrents.Add(new()
             {
                 TorrentId = torrentId,
                 Hash = "retry-layout-hash",
@@ -181,7 +190,7 @@ public class LocalPathPlanDataTests : IAsyncLifetime
                 LocalPathPlan = serializedPlan,
                 Downloads =
                 [
-                    new Download
+                    new()
                     {
                         DownloadId = downloadId,
                         TorrentId = torrentId,
@@ -198,6 +207,7 @@ public class LocalPathPlanDataTests : IAsyncLifetime
                     }
                 ]
             });
+
             await writeContext.SaveChangesAsync();
         }
 
@@ -243,7 +253,12 @@ public class LocalPathPlanDataTests : IAsyncLifetime
         command.CommandText = "PRAGMA table_info('Torrents');";
         await using var reader = await command.ExecuteReaderAsync();
         var columns = new List<String>();
-        while (await reader.ReadAsync()) columns.Add(reader.GetString(1));
+
+        while (await reader.ReadAsync())
+        {
+            columns.Add(reader.GetString(1));
+        }
+
         return columns;
     }
 
@@ -257,7 +272,7 @@ public class LocalPathPlanDataTests : IAsyncLifetime
             MappedRoot = @"Z:\Mapped Downloads\tv-sonarr",
             Aria2Root = "/aria2/tv-sonarr",
             Directory = flat ? null : "Season.03",
-            Files = new Dictionary<Guid, LocalPathFile>
+            Files = new()
             {
                 [downloadId] = new()
                 {
@@ -266,14 +281,17 @@ public class LocalPathPlanDataTests : IAsyncLifetime
                 }
             }
         };
+
         if (!flat)
         {
-            plan.Files.Add(Guid.NewGuid(), new()
-            {
-                RelativePath = "Season.03/Subtitles/Επεισόδιο.S03E01.el.srt",
-                OriginalFileName = "Επεισόδιο.S03E01.el.srt"
-            });
+            plan.Files.Add(Guid.NewGuid(),
+                           new()
+                           {
+                               RelativePath = "Season.03/Subtitles/Επεισόδιο.S03E01.el.srt",
+                               OriginalFileName = "Επεισόδιο.S03E01.el.srt"
+                           });
         }
+
         return plan;
     }
 }

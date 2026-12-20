@@ -11,7 +11,6 @@ using RdtClient.Data.Data;
 using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
 using RdtClient.Data.Models.DebridClient;
-using RdtClient.Data.Models.Internal;
 using RdtClient.Service.Helpers;
 using RdtClient.Service.Services;
 using RdtClient.Service.Services.DebridClients;
@@ -30,23 +29,51 @@ public class ProviderPathPersistenceTests
     {
         var settings = new TestSettings();
         settings.Current.Provider.Provider = Provider.AllDebrid;
+
         var torrent = new Torrent
         {
-            TorrentId = Guid.NewGuid(), RdId = "1", RdName = "Pack",
-            RdFiles = JsonSerializer.Serialize(new[] { new DebridClientFile { Path = "Disc/video.mkv", Bytes = 100, Selected = true } })
+            TorrentId = Guid.NewGuid(),
+            RdId = "1",
+            RdName = "Pack",
+            RdFiles = JsonSerializer.Serialize(new[]
+            {
+                new DebridClientFile
+                {
+                    Path = "Disc/video.mkv",
+                    Bytes = 100,
+                    Selected = true
+                }
+            })
         };
+
         var download = new Download
         {
-            DownloadId = Guid.NewGuid(), TorrentId = torrent.TorrentId, Torrent = torrent,
-            FileName = "video.mkv", Path = "https://example.invalid/old", RetryCount = 1
+            DownloadId = Guid.NewGuid(),
+            TorrentId = torrent.TorrentId,
+            Torrent = torrent,
+            FileName = "video.mkv",
+            Path = "https://example.invalid/old",
+            RetryCount = 1
         };
+
         if (managed)
         {
-            torrent.LocalPathPlan = LocalPathHelper.SerializePlan(new LocalPathPlan
+            torrent.LocalPathPlan = LocalPathHelper.SerializePlan(new()
             {
-                Version = 1, Client = DownloadClient.Aria2c, Directory = "Pack",
-                DownloadRoot = @"C:\Downloads", MappedRoot = @"C:\Downloads", Aria2Root = @"C:\Downloads",
-                Files = new() { [download.DownloadId] = new() { OriginalFileName = "video.mkv", RelativePath = "Pack/video.mkv" } }
+                Version = 1,
+                Client = DownloadClient.Aria2c,
+                Directory = "Pack",
+                DownloadRoot = @"C:\Downloads",
+                MappedRoot = @"C:\Downloads",
+                Aria2Root = @"C:\Downloads",
+                Files = new()
+                {
+                    [download.DownloadId] = new()
+                    {
+                        OriginalFileName = "video.mkv",
+                        RelativePath = "Pack/video.mkv"
+                    }
+                }
             });
         }
 
@@ -55,18 +82,39 @@ public class ProviderPathPersistenceTests
         factory.Setup(item => item.GetClient()).Returns(client.Object);
         var filter = new Mock<IDownloadableFileFilter>();
         filter.Setup(item => item.IsDownloadable(torrent, It.IsAny<String>(), It.IsAny<Int64>())).Returns(true);
-        client.Setup(item => item.Magnet.FilesAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(new List<ProviderFile>
-        {
-            new() { FolderOrFileName = "video.mkv", Size = 100, DownloadLink = "https://example.invalid/replacement" }
-        });
+
+        client.Setup(item => item.Magnet.FilesAsync(1, It.IsAny<CancellationToken>()))
+              .ReturnsAsync(new List<ProviderFile>
+              {
+                  new()
+                  {
+                      FolderOrFileName = "video.mkv",
+                      Size = 100,
+                      DownloadLink = "https://example.invalid/replacement"
+                  }
+              });
+
         // Stop at the next external boundary so the test observes the service's refresh
         // decision without issuing an actual unrestricted-download request.
         client.SetupGet(item => item.Links).Throws(new InvalidOperationException("Reached unrestrict boundary"));
         var adapter = new AllDebridDebridClient(Mock.Of<ILogger<AllDebridDebridClient>>(), factory.Object, filter.Object);
         var downloads = new Mock<IDownloads>();
         downloads.Setup(item => item.GetById(download.DownloadId)).ReturnsAsync(download);
-        var service = new Torrents(Mock.Of<ILogger<Torrents>>(), null!, downloads.Object, null!, new MockFileSystem(), null!,
-            adapter, null!, null!, null!, null!, null!, settings, new TorrentRunnerState());
+
+        var service = new Torrents(Mock.Of<ILogger<Torrents>>(),
+                                   null!,
+                                   downloads.Object,
+                                   null!,
+                                   new MockFileSystem(),
+                                   null!,
+                                   adapter,
+                                   null!,
+                                   null!,
+                                   null!,
+                                   null!,
+                                   null!,
+                                   settings,
+                                   new TorrentRunnerState());
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.UnrestrictLink(download.DownloadId));
 
@@ -84,32 +132,47 @@ public class ProviderPathPersistenceTests
         var torrentId = Guid.NewGuid();
         var downloadId = Guid.NewGuid();
         var added = DateTimeOffset.UtcNow;
-        var plan = LocalPathHelper.SerializePlan(new LocalPathPlan
+
+        var plan = LocalPathHelper.SerializePlan(new()
         {
-            Version = 1, Client = DownloadClient.Aria2c, Directory = "OldPack",
-            DownloadRoot = @"C:\Downloads", MappedRoot = @"C:\Downloads", Aria2Root = @"C:\Downloads",
-            Files = new() { [downloadId] = new() { RelativePath = "OldPack/video.mkv", OriginalFileName = "video.mkv" } }
+            Version = 1,
+            Client = DownloadClient.Aria2c,
+            Directory = "OldPack",
+            DownloadRoot = @"C:\Downloads",
+            MappedRoot = @"C:\Downloads",
+            Aria2Root = @"C:\Downloads",
+            Files = new()
+            {
+                [downloadId] = new()
+                {
+                    RelativePath = "OldPack/video.mkv",
+                    OriginalFileName = "video.mkv"
+                }
+            }
         });
 
         await using (var context = new DataContext(options))
         {
             var migrator = context.GetService<IMigrator>();
             await migrator.MigrateAsync("20261128120000_Torrents_Add_LocalPathPlan");
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO Torrents (
-                    TorrentId, Hash, DownloadAction, FinishedAction, FinishedActionDelay,
-                    HostDownloadAction, DownloadMinSize, DownloadClient, Added, Type, IsFile,
-                    RetryCount, DownloadRetryAttempts, TorrentRetryAttempts, DeleteOnError, Lifetime,
-                    RdName, RdStatus, LocalPathOptions, LocalPathPlan
-                ) VALUES (
-                    {torrentId}, {"old-identity"}, 0, 0, 0, 0, 0, {(Int32) DownloadClient.Aria2c}, {added},
-                    {(Int32) DownloadType.Torrent}, 0, 0, 0, 0, 0, 0, {"OldPack"}, 0, 2, {plan}
-                );
-                """);
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO Downloads (DownloadId, TorrentId, Path, Added, RetryCount, FileName)
-                VALUES ({downloadId}, {torrentId}, {"https://example.invalid/old"}, {added}, 0, {"video.mkv"});
-                """);
+
+            await context.Database.ExecuteSqlAsync($"""
+                                                               INSERT INTO Torrents (
+                                                                   TorrentId, Hash, DownloadAction, FinishedAction, FinishedActionDelay,
+                                                                   HostDownloadAction, DownloadMinSize, DownloadClient, Added, Type, IsFile,
+                                                                   RetryCount, DownloadRetryAttempts, TorrentRetryAttempts, DeleteOnError, Lifetime,
+                                                                   RdName, RdStatus, LocalPathOptions, LocalPathPlan
+                                                               ) VALUES (
+                                                                   {torrentId}, {"old-identity"}, 0, 0, 0, 0, 0, {(Int32)DownloadClient.Aria2c}, {added},
+                                                                   {(Int32)DownloadType.Torrent}, 0, 0, 0, 0, 0, 0, {"OldPack"}, 0, 2, {plan}
+                                                               );
+                                                               """);
+
+            await context.Database.ExecuteSqlAsync($"""
+                                                               INSERT INTO Downloads (DownloadId, TorrentId, Path, Added, RetryCount, FileName)
+                                                               VALUES ({downloadId}, {torrentId}, {"https://example.invalid/old"}, {added}, 0, {"video.mkv"});
+                                                               """);
+
             await migrator.MigrateAsync();
         }
 
@@ -134,28 +197,61 @@ public class ProviderPathPersistenceTests
         settings.Current.DownloadClient.DownloadPath = Path.Combine(Path.GetTempPath(), "rdt-identities", Guid.NewGuid().ToString("N"));
         settings.Current.DownloadClient.MappedPath = "";
         settings.Current.DownloadClient.Aria2cDownloadPath = "/aria2/downloads";
+
         var inventory = new[]
         {
-            new DebridClientFile { Path = "Disc1/video.mkv", Bytes = 100, Selected = true, DownloadLink = "https://example.invalid/one" },
-            new DebridClientFile { Path = "Disc2/video.mkv", Bytes = 200, Selected = true, DownloadLink = "https://example.invalid/two" }
+            new DebridClientFile
+            {
+                Path = "Disc1/video.mkv",
+                Bytes = 100,
+                Selected = true,
+                DownloadLink = "https://example.invalid/one"
+            },
+            new DebridClientFile
+            {
+                Path = "Disc2/video.mkv",
+                Bytes = 200,
+                Selected = true,
+                DownloadLink = "https://example.invalid/two"
+            }
         };
+
         var torrent = new Torrent
         {
-            TorrentId = Guid.NewGuid(), Hash = "identity-roundtrip", RdId = "1", RdName = "Pack",
-            Type = DownloadType.Torrent, DownloadClient = DownloadClient.Aria2c,
+            TorrentId = Guid.NewGuid(),
+            Hash = "identity-roundtrip",
+            RdId = "1",
+            RdName = "Pack",
+            Type = DownloadType.Torrent,
+            DownloadClient = DownloadClient.Aria2c,
             LocalPathOptions = LocalPathHelper.StripIndexerPrefix,
-            RdFiles = JsonSerializer.Serialize(inventory), Added = DateTimeOffset.UtcNow
+            RdFiles = JsonSerializer.Serialize(inventory),
+            Added = DateTimeOffset.UtcNow
         };
+
         var client = new Mock<IAllDebridNETClient>();
         var factory = new Mock<IAllDebridNetClientFactory>();
         factory.Setup(item => item.GetClient()).Returns(client.Object);
         var filter = new Mock<IDownloadableFileFilter>();
         filter.Setup(item => item.IsDownloadable(torrent, It.IsAny<String>(), It.IsAny<Int64>())).Returns(true);
-        client.Setup(item => item.Magnet.FilesAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(inventory.Reverse().Select(file => new ProviderFile
-        {
-            FolderOrFileName = file.Path.Split('/')[0],
-            SubNodes = [new ProviderFile { FolderOrFileName = "video.mkv", Size = file.Bytes, DownloadLink = file.DownloadLink }]
-        }).ToList());
+
+        client.Setup(item => item.Magnet.FilesAsync(1, It.IsAny<CancellationToken>()))
+              .ReturnsAsync(inventory.Reverse()
+                                     .Select(file => new ProviderFile
+                                     {
+                                         FolderOrFileName = file.Path.Split('/')[0],
+                                         SubNodes =
+                                         [
+                                             new()
+                                             {
+                                                 FolderOrFileName = "video.mkv",
+                                                 Size = file.Bytes,
+                                                 DownloadLink = file.DownloadLink
+                                             }
+                                         ]
+                                     })
+                                     .ToList());
+
         var adapter = new AllDebridDebridClient(Mock.Of<ILogger<AllDebridDebridClient>>(), factory.Object, filter.Object);
         var infos = await adapter.GetDownloadInfos(torrent);
         Assert.Equal(2, infos!.Count);
@@ -169,6 +265,7 @@ public class ProviderPathPersistenceTests
             write.Torrents.Add(torrent);
             await write.SaveChangesAsync();
             var downloads = new DownloadData(write);
+
             foreach (var info in infos)
             {
                 Assert.Equal(DownloadAddResult.Added, await downloads.TryAddForTorrent(torrent.TorrentId, info));
@@ -179,6 +276,7 @@ public class ProviderPathPersistenceTests
         {
             torrent = (await new TorrentData(planContext).GetById(torrent.TorrentId))!;
             var fileSystem = new MockFileSystem();
+
             foreach (var download in torrent.Downloads)
             {
                 Assert.NotNull(download.ProviderPath);
@@ -192,6 +290,7 @@ public class ProviderPathPersistenceTests
         torrent = (await new TorrentData(read).GetById(torrent.TorrentId))!;
         var persisted = LocalPathHelper.GetPlan(torrent)!;
         var fs = new MockFileSystem();
+
         foreach (var download in torrent.Downloads)
         {
             var source = ProviderFileIdentity.NormalizePath(download.ProviderPath!);
@@ -199,8 +298,9 @@ public class ProviderPathPersistenceTests
             Assert.Equal(source, persisted.Files[download.DownloadId].ProviderPath);
             Assert.Equal("/aria2/downloads/Pack/" + source, LocalPathHelper.GetRemoteFilePath(persisted, download.DownloadId));
             LocalPathHelper.PrepareFile(persisted, download.DownloadId, fs);
-            fs.AddFile(LocalPathHelper.GetFilePath(persisted, download.DownloadId), new MockFileData(source));
+            fs.AddFile(LocalPathHelper.GetFilePath(persisted, download.DownloadId), new(source));
         }
+
         var runner = new TorrentRunnerState();
         var torrents = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, settings, runner);
         torrents.Setup(service => service.GetByHash(torrent.Hash)).ReturnsAsync(torrent);
@@ -215,6 +315,7 @@ public class ProviderPathPersistenceTests
         var before = torrent.LocalPathPlan;
         await new DownloadData(read).Reset(retried.DownloadId);
         await new DownloadData(read).UpdatePath(retried.DownloadId, "https://example.invalid/refreshed");
+
         await using (var retryContext = new DataContext(options))
         {
             var restored = (await new DownloadData(retryContext).GetById(retried.DownloadId))!;
@@ -225,7 +326,7 @@ public class ProviderPathPersistenceTests
         }
 
         var unrelated = Path.Combine(persisted.DownloadRoot, "sentinel.txt");
-        fs.AddFile(unrelated, new MockFileData("unrelated"));
+        fs.AddFile(unrelated, new("unrelated"));
         LocalPathHelper.DeleteFiles(persisted, fs);
         Assert.Equal([unrelated], fs.AllFiles);
     }

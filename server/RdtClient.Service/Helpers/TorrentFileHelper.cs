@@ -46,6 +46,7 @@ public static class TorrentFileHelper
 
         var infoBytes = info.Encode();
         var isV1 = info.ContainsKey("pieces");
+
         // Formatted by MonoTorrent's own InfoHash, so the hash reads exactly as it does for torrents MonoTorrent accepts.
         var hash = new InfoHash(isV1 ? SHA1.HashData(infoBytes) : SHA256.HashData(infoBytes)).ToHex();
 

@@ -117,7 +117,11 @@ public class QBittorrentTest
             Downloads = new List<Download>()
         };
 
-        _torrentsMock.Setup(m => m.Get()).ReturnsAsync(new List<Torrent> { torrent });
+        _torrentsMock.Setup(m => m.Get())
+                     .ReturnsAsync(new List<Torrent>
+                     {
+                         torrent
+                     });
 
         var result = await _qBittorrent.TorrentInfo();
 
@@ -130,6 +134,7 @@ public class QBittorrentTest
     {
         var downloadId = Guid.NewGuid();
         var torrentId = Guid.NewGuid();
+
         var torrent = new Torrent
         {
             TorrentId = torrentId,
@@ -147,7 +152,12 @@ public class QBittorrentTest
             }
         };
 
-        _torrentsMock.Setup(m => m.Get()).ReturnsAsync(new List<Torrent> { torrent });
+        _torrentsMock.Setup(m => m.Get())
+                     .ReturnsAsync(new List<Torrent>
+                     {
+                         torrent
+                     });
+
         _torrentsMock.Setup(m => m.GetDownloadStats(downloadId)).Returns((0, 1000, 1000));
 
         var result = await _qBittorrent.TorrentInfo();
@@ -567,4 +577,3 @@ public class QBittorrentTest
         Assert.Equal("stalledDL", result[0].State);
     }
 }
-

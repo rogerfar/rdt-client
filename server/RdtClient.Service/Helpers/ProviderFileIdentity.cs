@@ -9,6 +9,7 @@ public static class ProviderFileIdentity
     public static String NormalizePath(String path)
     {
         path = path.Replace('\\', '/');
+
         // Providers may prefix the torrent-internal root with a single separator.
         return path.StartsWith('/') && !path.StartsWith("//") ? path[1..] : path;
     }
@@ -24,7 +25,9 @@ public static class ProviderFileIdentity
         }
 
         var linkMatches = torrent.Files.Where(file => !String.IsNullOrWhiteSpace(file.DownloadLink) &&
-                                                      String.Equals(file.DownloadLink, download.Path, StringComparison.Ordinal)).ToList();
+                                                      String.Equals(file.DownloadLink, download.Path, StringComparison.Ordinal))
+                                 .ToList();
+
         if (linkMatches.Count > 0)
         {
             return SinglePath(linkMatches);
@@ -42,6 +45,7 @@ public static class ProviderFileIdentity
 
         // Exact case matters: Video.mkv and video.mkv can be separate provider entries.
         var exactMatches = torrent.Files.Where(file => String.Equals(BaseName(file.Path), fileName, StringComparison.Ordinal)).ToList();
+
         if (exactMatches.Count > 0)
         {
             return SinglePath(exactMatches);

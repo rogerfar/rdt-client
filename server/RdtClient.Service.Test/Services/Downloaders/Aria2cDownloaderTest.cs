@@ -39,9 +39,14 @@ public class Aria2cDownloaderTest : IDisposable
         _settings.Aria2cDownloadPath = Path.Combine(Path.GetTempPath(), "current-settings-root");
         using var handler = new Aria2RpcHandler();
         using var httpClient = new HttpClient(handler);
-        var downloader = new Aria2cDownloader(null, DownloadUri, localFile,
-                                             Path.Combine("Old.Release.Folder", FileName), "changed-category",
-                                             savedRoot + "/" + FileName, httpClient);
+
+        var downloader = new Aria2cDownloader(null,
+                                              DownloadUri,
+                                              localFile,
+                                              Path.Combine("Old.Release.Folder", FileName),
+                                              "changed-category",
+                                              savedRoot + "/" + FileName,
+                                              httpClient);
 
         var gid = await downloader.Download();
 
@@ -66,21 +71,32 @@ public class Aria2cDownloaderTest : IDisposable
         _settings.Aria2cDownloadPath = hasRemoteRoot ? remoteRoot : null;
         using var handler = new Aria2RpcHandler();
         using var httpClient = new HttpClient(handler);
-        var downloader = new Aria2cDownloader(null, DownloadUri, localFile,
-                                             Path.Combine("Release.Folder", FileName), "tv-sonarr",
-                                             httpClient: httpClient);
+
+        var downloader = new Aria2cDownloader(null,
+                                              DownloadUri,
+                                              localFile,
+                                              Path.Combine("Release.Folder", FileName),
+                                              "tv-sonarr",
+                                              httpClient: httpClient);
 
         var gid = await downloader.Download();
 
         Assert.Equal(Gid, gid);
         var parameters = AssertAddUriRequest(handler);
         var options = parameters[2];
+
         var expectedDirectory = hasRemoteRoot
-                                    ? Path.Combine(remoteRoot, "tv-sonarr", "Release.Folder")
-                                    : Path.GetDirectoryName(localFile)!;
+            ? Path.Combine(remoteRoot, "tv-sonarr", "Release.Folder")
+            : Path.GetDirectoryName(localFile)!;
+
         Assert.Equal(expectedDirectory.Replace('\\', '/'), options.GetProperty("dir").GetString());
         Assert.Equal(FileName, options.GetProperty("out").GetString());
-        Assert.Equal(new[] { "dir", "out" }, options.EnumerateObject().Select(option => option.Name).OrderBy(name => name));
+
+        Assert.Equal(new[]
+                     {
+                         "dir", "out"
+                     },
+                     options.EnumerateObject().Select(option => option.Name).OrderBy(name => name));
     }
 
     [Fact]
@@ -89,8 +105,14 @@ public class Aria2cDownloaderTest : IDisposable
         var localFile = Path.Combine(Path.GetTempPath(), "rdt-aria2-tests", "tv-sonarr", FileName);
         using var handler = new Aria2RpcHandler();
         using var httpClient = new HttpClient(handler);
-        var downloader = new Aria2cDownloader(Gid, DownloadUri, localFile, FileName, "tv-sonarr",
-                                             "/original-downloads/tv-sonarr/" + FileName, httpClient);
+
+        var downloader = new Aria2cDownloader(Gid,
+                                              DownloadUri,
+                                              localFile,
+                                              FileName,
+                                              "tv-sonarr",
+                                              "/original-downloads/tv-sonarr/" + FileName,
+                                              httpClient);
 
         var gid = await downloader.Download();
 
@@ -117,6 +139,7 @@ public class Aria2cDownloaderTest : IDisposable
         Assert.Equal("token:" + RpcSecret, parameters[0].GetString());
         Assert.Equal(DownloadUri, Assert.Single(parameters[1].EnumerateArray()).GetString());
         Assert.Contains(handler.Requests, item => item.GetProperty("method").GetString() == "aria2.tellStatus");
+
         return parameters;
     }
 
@@ -129,9 +152,11 @@ public class Aria2cDownloaderTest : IDisposable
             Assert.Equal(HttpMethod.Post, request.Method);
             Assert.Equal(RpcUrl, request.RequestUri!.AbsoluteUri);
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
-            Object response = body.RootElement.ValueKind == JsonValueKind.Array
-                                  ? body.RootElement.EnumerateArray().Select(Respond).ToArray()
-                                  : Respond(body.RootElement);
+
+            var response = body.RootElement.ValueKind == JsonValueKind.Array
+                ? body.RootElement.EnumerateArray().Select(Respond).ToArray()
+                : Respond(body.RootElement);
+
             return new(HttpStatusCode.OK)
             {
                 Content = new StringContent(JsonSerializer.Serialize(response), Encoding.UTF8, "application/json")
@@ -142,11 +167,17 @@ public class Aria2cDownloaderTest : IDisposable
         {
             Requests.Add(request.Clone());
             var method = request.GetProperty("method").GetString();
+
             Object result = method switch
             {
                 "aria2.tellActive" or "aria2.tellWaiting" or "aria2.tellStopped" => Array.Empty<Object>(),
-                "system.multicall" => request.GetProperty("params")[0].EnumerateArray()
-                                               .Select(_ => new Object[] { Array.Empty<Object>() }).ToArray(),
+                "system.multicall" => request.GetProperty("params")[0]
+                                             .EnumerateArray()
+                                             .Select(_ => new Object[]
+                                             {
+                                                 Array.Empty<Object>()
+                                             })
+                                             .ToArray(),
                 "aria2.addUri" => Gid,
                 "aria2.tellStatus" => new
                 {
@@ -159,7 +190,13 @@ public class Aria2cDownloaderTest : IDisposable
                 },
                 _ => throw new InvalidOperationException($"Unexpected aria2 JSON-RPC method: {method}")
             };
-            return new { jsonrpc = "2.0", id = request.GetProperty("id").Clone(), result };
+
+            return new
+            {
+                jsonrpc = "2.0",
+                id = request.GetProperty("id").Clone(),
+                result
+            };
         }
     }
 }

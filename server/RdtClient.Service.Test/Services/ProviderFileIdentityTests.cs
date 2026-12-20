@@ -28,14 +28,19 @@ public class ProviderFileIdentityTests
     public async Task CaseDistinctBasenames_UseExactProviderIdentity_InApi()
     {
         var fixture = CreateFixture("Video.mkv", "video.mkv");
+
         fixture.Torrent.RdFiles = JsonSerializer.Serialize(fixture.Torrent.Files.Select(file => new DebridClientFile
         {
-            Path = file.Path, Bytes = file.Bytes, Selected = true
+            Path = file.Path,
+            Bytes = file.Bytes,
+            Selected = true
         }));
+
         var plan = AssignAll(fixture);
 
         Assert.NotEqual(plan.Files[fixture.Torrent.Downloads[0].DownloadId].RelativePath.ToUpperInvariant(),
                         plan.Files[fixture.Torrent.Downloads[1].DownloadId].RelativePath.ToUpperInvariant());
+
         await AssertApiAssignments(fixture, plan);
     }
 
@@ -43,13 +48,20 @@ public class ProviderFileIdentityTests
     public void AmbiguousBasenames_WithoutProviderIdentity_FailBeforeAssigning()
     {
         var fixture = CreateFixture("Disc1/video.mkv", "Disc2/video.mkv");
+
         fixture.Torrent.RdFiles = JsonSerializer.Serialize(fixture.Torrent.Files.Select(file => new DebridClientFile
         {
-            Path = file.Path, Bytes = file.Bytes, Selected = true
+            Path = file.Path,
+            Bytes = file.Bytes,
+            Selected = true
         }));
 
         Assert.Throws<InvalidOperationException>(() => LocalPathHelper.CreateOrExtendPlan(fixture.Torrent,
-            fixture.Torrent.Downloads[0], fixture.Settings.Current.DownloadClient, [], fixture.FileSystem));
+                                                                                          fixture.Torrent.Downloads[0],
+                                                                                          fixture.Settings.Current.DownloadClient,
+                                                                                          [],
+                                                                                          fixture.FileSystem));
+
         Assert.Null(fixture.Torrent.LocalPathPlan);
         Assert.Empty(fixture.FileSystem.AllFiles);
     }
@@ -58,14 +70,20 @@ public class ProviderFileIdentityTests
     public async Task PersistedIdentity_WorksAfterUrlsChangeAndInventoryIsReordered()
     {
         var fixture = CreateFixture("Disc1/video.mkv", "Disc2/video.mkv");
+
         foreach (var download in fixture.Torrent.Downloads)
         {
             download.ProviderPath = ProviderFileIdentity.ResolvePath(fixture.Torrent, download);
         }
-        fixture.Torrent.RdFiles = JsonSerializer.Serialize(fixture.Torrent.Files.Reverse().Select(file => new DebridClientFile
-        {
-            Path = file.Path, Bytes = file.Bytes, Selected = true, DownloadLink = file.DownloadLink + "-refreshed"
-        }));
+
+        fixture.Torrent.RdFiles = JsonSerializer.Serialize(fixture.Torrent.Files.Reverse()
+                                                                  .Select(file => new DebridClientFile
+                                                                  {
+                                                                      Path = file.Path,
+                                                                      Bytes = file.Bytes,
+                                                                      Selected = true,
+                                                                      DownloadLink = file.DownloadLink + "-refreshed"
+                                                                  }));
 
         var plan = AssignAll(fixture);
         fixture.Torrent.RdFiles = JsonSerializer.Serialize(fixture.Torrent.Files.Reverse());
@@ -80,18 +98,27 @@ public class ProviderFileIdentityTests
     public async Task FrozenPlanWithoutSourceIdentity_ReportsItsExistingPaths_WithoutReassignment(Int32 version)
     {
         var fixture = CreateFixture("Disc1/video.mkv", "Disc2/video.mkv");
+
         var oldPlan = new LocalPathPlan
         {
-            Version = version, Client = RdtClient.Data.Enums.DownloadClient.Aria2c, Directory = "OldPack",
+            Version = version,
+            Client = RdtClient.Data.Enums.DownloadClient.Aria2c,
+            Directory = "OldPack",
             DownloadRoot = fixture.Settings.Current.DownloadClient.DownloadPath,
             MappedRoot = fixture.Settings.Current.DownloadClient.DownloadPath,
             Aria2Root = fixture.Settings.Current.DownloadClient.DownloadPath,
             Files = fixture.Torrent.Downloads.Select((download, index) => new
-            {
-                download.DownloadId,
-                File = new LocalPathFile { OriginalFileName = "video.mkv", RelativePath = $"OldPack/video-{index}.mkv" }
-            }).ToDictionary(item => item.DownloadId, item => item.File)
+                           {
+                               download.DownloadId,
+                               File = new LocalPathFile
+                               {
+                                   OriginalFileName = "video.mkv",
+                                   RelativePath = $"OldPack/video-{index}.mkv"
+                               }
+                           })
+                           .ToDictionary(item => item.DownloadId, item => item.File)
         };
+
         fixture.Torrent.LocalPathPlan = LocalPathHelper.SerializePlan(oldPlan);
         var before = fixture.Torrent.LocalPathPlan;
 
@@ -146,15 +173,21 @@ public class ProviderFileIdentityTests
     {
         var fixture = CreateFixture("Disc1/video.mkv", "Disc2/video.mkv");
         var plan = AssignAll(fixture);
+
         foreach (var file in plan.Files.Values)
         {
             file.ProviderPath = null;
         }
+
         fixture.Torrent.LocalPathPlan = LocalPathHelper.SerializePlan(plan);
         var before = fixture.Torrent.LocalPathPlan;
+
         fixture.Torrent.RdFiles = JsonSerializer.Serialize(fixture.Torrent.Files.Select(file => new DebridClientFile
         {
-            Path = file.Path, Bytes = file.Bytes, Selected = true, DownloadLink = file.DownloadLink + "-changed"
+            Path = file.Path,
+            Bytes = file.Bytes,
+            Selected = true,
+            DownloadLink = file.DownloadLink + "-changed"
         }));
 
         AssignAll(fixture);
@@ -168,11 +201,13 @@ public class ProviderFileIdentityTests
     private static LocalPathPlan AssignAll(Fixture fixture)
     {
         LocalPathPlan? plan = null;
+
         foreach (var download in fixture.Torrent.Downloads)
         {
             plan = LocalPathHelper.CreateOrExtendPlan(fixture.Torrent, download, fixture.Settings.Current.DownloadClient, [], fixture.FileSystem);
             fixture.Torrent.LocalPathPlan = LocalPathHelper.SerializePlan(plan!);
         }
+
         return plan!;
     }
 
@@ -194,7 +229,8 @@ public class ProviderFileIdentityTests
         var runner = new TorrentRunnerState();
         var torrents = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, fixture.Settings, runner);
         torrents.Setup(service => service.GetByHash(fixture.Torrent.Hash)).ReturnsAsync(fixture.Torrent);
-        return new QBittorrent(Mock.Of<ILogger<QBittorrent>>(), fixture.Settings, null!, torrents.Object, null!, runner, new PremiumizeProgressTracker());
+
+        return new(Mock.Of<ILogger<QBittorrent>>(), fixture.Settings, null!, torrents.Object, null!, runner, new PremiumizeProgressTracker());
     }
 
     private static Fixture CreateFixture(params String[] paths)
@@ -203,26 +239,38 @@ public class ProviderFileIdentityTests
         settings.Current.DownloadClient.DownloadPath = Path.Combine(Path.GetTempPath(), "rdt-identities", Guid.NewGuid().ToString("N"));
         settings.Current.DownloadClient.MappedPath = "";
         settings.Current.DownloadClient.Aria2cDownloadPath = "";
+
         var files = paths.Select((path, index) => new DebridClientFile
-        {
-            Path = path,
-            Bytes = index + 1,
-            Selected = true,
-            DownloadLink = $"https://example.invalid/restricted/{index}"
-        }).ToList();
+                         {
+                             Path = path,
+                             Bytes = index + 1,
+                             Selected = true,
+                             DownloadLink = $"https://example.invalid/restricted/{index}"
+                         })
+                         .ToList();
+
         var torrent = new Torrent
         {
-            TorrentId = Guid.NewGuid(), Hash = Guid.NewGuid().ToString("N"), RdName = "Pack",
-            Type = DownloadType.Torrent, DownloadClient = RdtClient.Data.Enums.DownloadClient.Aria2c,
+            TorrentId = Guid.NewGuid(),
+            Hash = Guid.NewGuid().ToString("N"),
+            RdName = "Pack",
+            Type = DownloadType.Torrent,
+            DownloadClient = RdtClient.Data.Enums.DownloadClient.Aria2c,
             LocalPathOptions = LocalPathHelper.StripIndexerPrefix,
             RdFiles = JsonSerializer.Serialize(files)
         };
+
         torrent.Downloads = files.Select(file => new Download
-        {
-            DownloadId = Guid.NewGuid(), TorrentId = torrent.TorrentId, Torrent = torrent,
-            FileName = Path.GetFileName(file.Path), Path = file.DownloadLink!
-        }).ToList();
-        return new(torrent, settings, new MockFileSystem());
+                                 {
+                                     DownloadId = Guid.NewGuid(),
+                                     TorrentId = torrent.TorrentId,
+                                     Torrent = torrent,
+                                     FileName = Path.GetFileName(file.Path),
+                                     Path = file.DownloadLink!
+                                 })
+                                 .ToList();
+
+        return new(torrent, settings, new());
     }
 
     private sealed record Fixture(Torrent Torrent, TestSettings Settings, MockFileSystem FileSystem);

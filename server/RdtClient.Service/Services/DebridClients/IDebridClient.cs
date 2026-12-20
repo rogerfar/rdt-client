@@ -34,6 +34,7 @@ public interface IDebridClient
     {
         return (await Unrestrict(torrent, link), null);
     }
+
     Task<Torrent> UpdateData(Torrent torrent, DebridClientTorrent? torrentClientTorrent);
     Task<IList<DownloadInfo>?> GetDownloadInfos(Torrent torrent);
 

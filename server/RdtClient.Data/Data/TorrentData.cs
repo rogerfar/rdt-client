@@ -127,7 +127,12 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
     {
         var torrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrentId)
                       ?? throw new InvalidOperationException("Cannot update a deleted torrent.");
-        if (torrent.LocalPathPlan != null) throw new InvalidOperationException("An assigned local path cannot be discarded.");
+
+        if (torrent.LocalPathPlan != null)
+        {
+            throw new InvalidOperationException("An assigned local path cannot be discarded.");
+        }
+
         torrent.LocalPathOptions = 0;
         await dataContext.SaveChangesAsync();
     }

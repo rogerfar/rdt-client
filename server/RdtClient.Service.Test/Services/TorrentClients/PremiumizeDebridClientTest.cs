@@ -3,7 +3,6 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Moq;
 using RdtClient.Data.Enums;
-using RdtClient.Data.Models.Data;
 using RdtClient.Data.Models.DebridClient;
 using RdtClient.Data.Models.Internal;
 using RdtClient.Service.Services;
@@ -205,12 +204,14 @@ public class PremiumizeDebridClientTest
     {
         // Arrange
         var torrentId = Guid.NewGuid();
-        var client = CreateClient(new RecordingHttpMessageHandler(_ => JsonResponse("""[]""")));
+        var client = CreateClient(new(_ => JsonResponse("""[]""")));
+
         var torrent = new Torrent
         {
             TorrentId = torrentId,
             RdId = "transfer-1"
         };
+
         var transfer = new DebridClientTorrent
         {
             Id = "transfer-1",
@@ -237,33 +238,36 @@ public class PremiumizeDebridClientTest
     {
         // Arrange
         var torrentId = Guid.NewGuid();
-        var client = CreateClient(new RecordingHttpMessageHandler(_ => JsonResponse("""[]""")));
+        var client = CreateClient(new(_ => JsonResponse("""[]""")));
+
         var torrent = new Torrent
         {
             TorrentId = torrentId,
             RdId = "transfer-1"
         };
 
-        await client.UpdateData(torrent, new DebridClientTorrent
-        {
-            Id = "transfer-1",
-            Filename = "test.mkv",
-            Hash = "hash",
-            Progress = 60,
-            ProgressFraction = 0.6,
-            Status = "running"
-        });
+        await client.UpdateData(torrent,
+                                new()
+                                {
+                                    Id = "transfer-1",
+                                    Filename = "test.mkv",
+                                    Hash = "hash",
+                                    Progress = 60,
+                                    ProgressFraction = 0.6,
+                                    Status = "running"
+                                });
 
         // Act
-        await client.UpdateData(torrent, new DebridClientTorrent
-        {
-            Id = "transfer-1",
-            Filename = "test.mkv",
-            Hash = "hash",
-            Progress = 100,
-            ProgressFraction = 1.0,
-            Status = "finished"
-        });
+        await client.UpdateData(torrent,
+                                new()
+                                {
+                                    Id = "transfer-1",
+                                    Filename = "test.mkv",
+                                    Hash = "hash",
+                                    Progress = 100,
+                                    ProgressFraction = 1.0,
+                                    Status = "finished"
+                                });
 
         // Assert
         Assert.Null(_premiumizeProgressTracker.GetSpeedBytesPerSec(torrentId));

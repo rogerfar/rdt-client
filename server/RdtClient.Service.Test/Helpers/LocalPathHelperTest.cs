@@ -86,11 +86,23 @@ public class LocalPathHelperTest
     public void CreateOrExtendPlan_MultiFileWithOneSelectedFile_PreservesDirectoryAndNestedStructure()
     {
         var torrent = Torrent(IndexerPrefix + "Season.Pack", "Season 01/Episode.mkv", "Season 01/Other.mkv");
+
         torrent.RdFiles = JsonSerializer.Serialize(new[]
         {
-            new DebridClientFile { Id = 1, Path = "Season 01/Episode.mkv", Selected = true },
-            new DebridClientFile { Id = 2, Path = "Season 01/Other.mkv", Selected = false }
+            new DebridClientFile
+            {
+                Id = 1,
+                Path = "Season 01/Episode.mkv",
+                Selected = true
+            },
+            new DebridClientFile
+            {
+                Id = 2,
+                Path = "Season 01/Other.mkv",
+                Selected = false
+            }
         });
+
         var download = Download(torrent, "Episode.mkv");
 
         var plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, Settings(), [], new MockFileSystem());
@@ -216,7 +228,7 @@ public class LocalPathHelperTest
         var download = Download(torrent);
         var fs = new MockFileSystem();
         var unrelated = Path.Combine(DownloadRoot, Category, "Release", "unrelated.txt");
-        fs.AddFile(unrelated, new MockFileData("Another download"));
+        fs.AddFile(unrelated, new("Another download"));
 
         var plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, Settings(), [], fs);
 
@@ -270,6 +282,7 @@ public class LocalPathHelperTest
         var download = Download(torrent);
         var fs = new MockFileSystem();
         var occupied = Path.Combine(DownloadRoot, Category, "Episode.mkv");
+
         if (conflict == "directory")
         {
             fs.AddDirectory(occupied);
@@ -277,7 +290,7 @@ public class LocalPathHelperTest
         else
         {
             var suffix = conflict == "aria2" ? ".aria2" : conflict == "owner" ? OwnerSuffix : "";
-            fs.AddFile(occupied + suffix, new MockFileData("Unrelated job"));
+            fs.AddFile(occupied + suffix, new("Unrelated job"));
         }
 
         var first = LocalPathHelper.CreateOrExtendPlan(torrent, download, Settings(), [], fs);
@@ -309,8 +322,11 @@ public class LocalPathHelperTest
         var secondPlan = LocalPathHelper.CreateOrExtendPlan(secondTorrent, secondDownload, settings, [firstTorrent], fs);
 
         Assert.NotNull(secondPlan);
+
         Assert.False(String.Equals(LocalPathHelper.GetFilePath(firstPlan, firstDownload.DownloadId),
-                                   LocalPathHelper.GetFilePath(secondPlan, secondDownload.DownloadId), StringComparison.OrdinalIgnoreCase));
+                                   LocalPathHelper.GetFilePath(secondPlan, secondDownload.DownloadId),
+                                   StringComparison.OrdinalIgnoreCase));
+
         Assert.Empty(fs.AllFiles);
     }
 
@@ -353,8 +369,17 @@ public class LocalPathHelperTest
         Assert.NotNull(secondPlan);
         var firstPath = LocalPathHelper.GetFilePath(firstPlan, firstDownload.DownloadId);
         var secondPath = LocalPathHelper.GetFilePath(secondPlan, secondDownload.DownloadId);
-        var firstReservedPaths = new[] { firstPath, firstPath + ".aria2", firstPath + OwnerSuffix };
-        var secondReservedPaths = new[] { secondPath, secondPath + ".aria2", secondPath + OwnerSuffix };
+
+        var firstReservedPaths = new[]
+        {
+            firstPath, firstPath + ".aria2", firstPath + OwnerSuffix
+        };
+
+        var secondReservedPaths = new[]
+        {
+            secondPath, secondPath + ".aria2", secondPath + OwnerSuffix
+        };
+
         Assert.Empty(firstReservedPaths.Intersect(secondReservedPaths, StringComparer.OrdinalIgnoreCase));
         Assert.Empty(fs.AllFiles);
     }
@@ -377,8 +402,17 @@ public class LocalPathHelperTest
         Assert.NotNull(plan);
         var firstPath = LocalPathHelper.GetFilePath(plan, firstDownload.DownloadId);
         var secondPath = LocalPathHelper.GetFilePath(plan, secondDownload.DownloadId);
-        var firstReservedPaths = new[] { firstPath, firstPath + ".aria2", firstPath + OwnerSuffix };
-        var secondReservedPaths = new[] { secondPath, secondPath + ".aria2", secondPath + OwnerSuffix };
+
+        var firstReservedPaths = new[]
+        {
+            firstPath, firstPath + ".aria2", firstPath + OwnerSuffix
+        };
+
+        var secondReservedPaths = new[]
+        {
+            secondPath, secondPath + ".aria2", secondPath + OwnerSuffix
+        };
+
         Assert.Empty(firstReservedPaths.Intersect(secondReservedPaths, StringComparer.OrdinalIgnoreCase));
         Assert.Empty(fs.AllFiles);
     }
@@ -394,7 +428,7 @@ public class LocalPathHelperTest
         Assert.NotNull(original);
         torrent.LocalPathPlan = LocalPathHelper.SerializePlan(original);
         LocalPathHelper.PrepareFile(original, download.DownloadId, fs);
-        fs.AddFile(LocalPathHelper.GetFilePath(original, download.DownloadId), new MockFileData("Partial download"));
+        fs.AddFile(LocalPathHelper.GetFilePath(original, download.DownloadId), new("Partial download"));
         settings.DownloadPath = Path.Combine(Path.GetTempPath(), "changed-root");
         settings.MappedPath = @"Z:\changed";
         settings.Aria2cDownloadPath = @"Y:\changed";
@@ -431,18 +465,35 @@ public class LocalPathHelperTest
         torrent.LocalPathPlan = serialized;
         LocalPathHelper.PrepareFile(plan, download.DownloadId, fs);
         var ownedPath = LocalPathHelper.GetFilePath(plan, download.DownloadId);
-        fs.AddFile(ownedPath, new MockFileData("Existing partial file"));
+        fs.AddFile(ownedPath, new("Existing partial file"));
+
         if (change == "archive")
         {
             download.FileName = "Episode.rar";
-            torrent.RdFiles = JsonSerializer.Serialize(new[] { new DebridClientFile { Path = "Episode.rar", Selected = true } });
+
+            torrent.RdFiles = JsonSerializer.Serialize(new[]
+            {
+                new DebridClientFile
+                {
+                    Path = "Episode.rar",
+                    Selected = true
+                }
+            });
         }
         else
         {
             torrent.RdFiles = JsonSerializer.Serialize(new[]
             {
-                new DebridClientFile { Path = "Episode.mkv", Selected = true },
-                new DebridClientFile { Path = "Another.mkv", Selected = true }
+                new DebridClientFile
+                {
+                    Path = "Episode.mkv",
+                    Selected = true
+                },
+                new DebridClientFile
+                {
+                    Path = "Another.mkv",
+                    Selected = true
+                }
             });
         }
 
@@ -550,7 +601,7 @@ public class LocalPathHelperTest
 
         LocalPathHelper.PrepareFile(plan, download.DownloadId, fs);
         var path = LocalPathHelper.GetFilePath(plan, download.DownloadId);
-        fs.AddFile(path, new MockFileData("Partial file"));
+        fs.AddFile(path, new("Partial file"));
         LocalPathHelper.PrepareFile(plan, download.DownloadId, fs);
 
         Assert.Equal(download.DownloadId.ToString("N"), fs.File.ReadAllText(path + OwnerSuffix));
@@ -568,7 +619,7 @@ public class LocalPathHelperTest
         var plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, Settings(), [], fs);
         Assert.NotNull(plan);
         var path = LocalPathHelper.GetFilePath(plan, download.DownloadId);
-        fs.AddFile(path + suffix, new MockFileData("Unrelated file"));
+        fs.AddFile(path + suffix, new("Unrelated file"));
 
         Assert.ThrowsAny<Exception>(() => LocalPathHelper.PrepareFile(plan, download.DownloadId, fs));
 
@@ -586,7 +637,7 @@ public class LocalPathHelperTest
         Assert.NotNull(plan);
         var marker = LocalPathHelper.GetFilePath(plan, download.DownloadId) + OwnerSuffix;
         var otherOwner = Guid.NewGuid().ToString("N");
-        fs.AddFile(marker, new MockFileData(otherOwner));
+        fs.AddFile(marker, new(otherOwner));
 
         Assert.ThrowsAny<Exception>(() => LocalPathHelper.PrepareFile(plan, download.DownloadId, fs));
         Assert.Equal(otherOwner, fs.File.ReadAllText(marker));
@@ -602,11 +653,11 @@ public class LocalPathHelperTest
         Assert.NotNull(plan);
         LocalPathHelper.PrepareFile(plan, download.DownloadId, fs);
         var path = LocalPathHelper.GetFilePath(plan, download.DownloadId);
-        fs.AddFile(path, new MockFileData("Completed episode"));
-        fs.AddFile(path + ".aria2", new MockFileData("Owned download control file"));
+        fs.AddFile(path, new("Completed episode"));
+        fs.AddFile(path + ".aria2", new("Owned download control file"));
         var sibling = Path.Combine(DownloadRoot, Category, "AnotherJob.mkv");
-        fs.AddFile(sibling, new MockFileData("Another job"));
-        fs.AddFile(path + ".keep", new MockFileData("Unmanaged sidecar"));
+        fs.AddFile(sibling, new("Another job"));
+        fs.AddFile(path + ".keep", new("Unmanaged sidecar"));
 
         LocalPathHelper.DeleteFiles(plan, fs);
 
@@ -629,7 +680,7 @@ public class LocalPathHelperTest
         Assert.NotNull(plan.Directory);
         LocalPathHelper.PrepareFile(plan, download.DownloadId, fs);
         var path = LocalPathHelper.GetFilePath(plan, download.DownloadId);
-        fs.AddFile(path + ".download", new MockFileData("Partial Bezzad download"));
+        fs.AddFile(path + ".download", new("Partial Bezzad download"));
 
         LocalPathHelper.DeleteFiles(plan, fs);
 
@@ -647,8 +698,8 @@ public class LocalPathHelperTest
         Assert.NotNull(plan);
         LocalPathHelper.PrepareFile(plan, download.DownloadId, fs);
         var path = LocalPathHelper.GetFilePath(plan, download.DownloadId);
-        fs.AddFile(path, new MockFileData("Failed partial episode"));
-        fs.AddFile(path + ".aria2", new MockFileData("Partial state"));
+        fs.AddFile(path, new("Failed partial episode"));
+        fs.AddFile(path + ".aria2", new("Partial state"));
 
         LocalPathHelper.DeleteFiles(plan, fs, download.DownloadId);
 
@@ -674,10 +725,10 @@ public class LocalPathHelperTest
         LocalPathHelper.PrepareFile(plan, secondDownload.DownloadId, fs);
         var firstPath = LocalPathHelper.GetFilePath(plan, firstDownload.DownloadId);
         var secondPath = LocalPathHelper.GetFilePath(plan, secondDownload.DownloadId);
-        fs.AddFile(firstPath, new MockFileData("Failed partial"));
-        fs.AddFile(secondPath, new MockFileData("Completed sibling"));
+        fs.AddFile(firstPath, new("Failed partial"));
+        fs.AddFile(secondPath, new("Completed sibling"));
         var unknownPath = Path.Combine(Path.GetDirectoryName(secondPath)!, "keep.txt");
-        fs.AddFile(unknownPath, new MockFileData("User file"));
+        fs.AddFile(unknownPath, new("User file"));
 
         LocalPathHelper.DeleteFiles(plan, fs, firstDownload.DownloadId);
 
@@ -704,7 +755,7 @@ public class LocalPathHelperTest
         var plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, Settings(), [], fs);
         Assert.NotNull(plan);
         var path = LocalPathHelper.GetFilePath(plan, download.DownloadId);
-        fs.AddFile(path, new MockFileData("Not owned by this download"));
+        fs.AddFile(path, new("Not owned by this download"));
 
         try
         {
@@ -732,8 +783,8 @@ public class LocalPathHelperTest
         Assert.NotNull(plan);
         plan.Files[download.DownloadId].RelativePath = unsafeRelativePath;
         var outside = Path.Combine(DownloadRoot, "outside.mkv");
-        fs.AddFile(outside, new MockFileData("Must survive"));
-        fs.AddFile(outside + OwnerSuffix, new MockFileData(download.DownloadId.ToString("N")));
+        fs.AddFile(outside, new("Must survive"));
+        fs.AddFile(outside + OwnerSuffix, new(download.DownloadId.ToString("N")));
 
         Assert.ThrowsAny<Exception>(() => LocalPathHelper.DeleteFiles(plan, fs));
 
@@ -767,6 +818,7 @@ public class LocalPathHelperTest
         var workspace = Path.Combine(Path.GetTempPath(), "rdt-path-symlink-test-" + Guid.NewGuid().ToString("N"));
         String? link = null;
         Directory.CreateDirectory(workspace);
+
         try
         {
             var settings = Settings();
@@ -795,7 +847,11 @@ public class LocalPathHelperTest
         }
         finally
         {
-            if (link != null && new DirectoryInfo(link).LinkTarget != null) Directory.Delete(link);
+            if (link != null && new DirectoryInfo(link).LinkTarget != null)
+            {
+                Directory.Delete(link);
+            }
+
             Directory.Delete(workspace, true);
         }
     }
@@ -808,6 +864,7 @@ public class LocalPathHelperTest
         var workspace = Path.Combine(Path.GetTempPath(), "rdt-path-dangling-test-" + Guid.NewGuid().ToString("N"));
         String? link = null;
         Directory.CreateDirectory(workspace);
+
         try
         {
             var settings = Settings();
@@ -832,7 +889,11 @@ public class LocalPathHelperTest
         }
         finally
         {
-            if (link != null) File.Delete(link);
+            if (link != null)
+            {
+                File.Delete(link);
+            }
+
             Directory.Delete(workspace, true);
         }
     }
@@ -902,7 +963,9 @@ public class LocalPathHelperTest
             Link = "https://example.invalid/download/" + Uri.EscapeDataString(name),
             Path = "https://example.invalid/restricted/" + Uri.EscapeDataString(name)
         };
+
         torrent.Downloads.Add(download);
+
         return download;
     }
 

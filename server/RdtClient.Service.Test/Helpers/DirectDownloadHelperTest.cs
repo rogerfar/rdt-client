@@ -8,17 +8,17 @@ public class DirectDownloadHelperTest
     private static Byte[] StandInNzb(String post, String name = "Show.S01E01.1080p.WEB.H264-GRP")
     {
         return Encoding.UTF8.GetBytes($"""
-                                       <?xml version="1.0" encoding="UTF-8"?>
-                                       <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
-                                       <head>
-                                       <meta type="name">{name}</meta>
-                                       <meta type="x-ddl-source">ddl-site</meta>
-                                       <meta type="x-ddl-post">{post}</meta>
-                                       </head>
-                                       <file poster="bridge" date="1" subject="placeholder"><groups><group>alt.binaries.ddl</group></groups>
-                                       <segments><segment bytes="1" number="1">x@ddl.invalid</segment></segments></file>
-                                       </nzb>
-                                       """);
+                                      <?xml version="1.0" encoding="UTF-8"?>
+                                      <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+                                      <head>
+                                      <meta type="name">{name}</meta>
+                                      <meta type="x-ddl-source">ddl-site</meta>
+                                      <meta type="x-ddl-post">{post}</meta>
+                                      </head>
+                                      <file poster="bridge" date="1" subject="placeholder"><groups><group>alt.binaries.ddl</group></groups>
+                                      <segments><segment bytes="1" number="1">x@ddl.invalid</segment></segments></file>
+                                      </nzb>
+                                      """);
     }
 
     [Fact]
@@ -37,37 +37,37 @@ public class DirectDownloadHelperTest
     {
         // Real NZBs start with the newzbin DOCTYPE; they must still be added as NZBs, not fail to parse.
         var nzb = """
-                  <?xml version="1.0" encoding="iso-8859-1" ?>
-                  <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
-                  <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
-                    <head>
-                      <meta type="title">Some.Release</meta>
-                    </head>
-                    <file poster="poster@example.com" date="1700000000" subject="Some.Release.part01.rar">
-                      <groups><group>alt.binaries.example</group></groups>
-                      <segments><segment bytes="102400" number="1">part1@example.com</segment></segments>
-                    </file>
-                  </nzb>
-                  """;
+            <?xml version="1.0" encoding="iso-8859-1" ?>
+            <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
+            <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+              <head>
+                <meta type="title">Some.Release</meta>
+              </head>
+              <file poster="poster@example.com" date="1700000000" subject="Some.Release.part01.rar">
+                <groups><group>alt.binaries.example</group></groups>
+                <segments><segment bytes="102400" number="1">part1@example.com</segment></segments>
+              </file>
+            </nzb>
+            """;
 
-        Assert.Null(DirectDownloadHelper.ParseStandIn(System.Text.Encoding.UTF8.GetBytes(nzb)));
+        Assert.Null(DirectDownloadHelper.ParseStandIn(Encoding.UTF8.GetBytes(nzb)));
     }
 
     [Fact]
     public void ParseStandIn_StandInWithDoctype_ReadsPost()
     {
         var nzb = """
-                  <?xml version="1.0" encoding="UTF-8"?>
-                  <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
-                  <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
-                    <head>
-                      <meta type="name">Movie.2026.1080p</meta>
-                      <meta type="x-ddl-post">https://example.com/movie-2026-1080p/</meta>
-                    </head>
-                  </nzb>
-                  """;
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
+            <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+              <head>
+                <meta type="name">Movie.2026.1080p</meta>
+                <meta type="x-ddl-post">https://example.com/movie-2026-1080p/</meta>
+              </head>
+            </nzb>
+            """;
 
-        var result = DirectDownloadHelper.ParseStandIn(System.Text.Encoding.UTF8.GetBytes(nzb));
+        var result = DirectDownloadHelper.ParseStandIn(Encoding.UTF8.GetBytes(nzb));
 
         Assert.NotNull(result);
         Assert.Equal("https://example.com/movie-2026-1080p/", result.PostUrl);
@@ -104,11 +104,11 @@ public class DirectDownloadHelperTest
     public void PickMirror_KeepsOneHostWhenMirrorsHaveTheSameParts()
     {
         const String text = """
-                            https://nitroflare.com/view/AAA/Movie.2026.1080p-GRP.part1.rar
-                            https://nitroflare.com/view/BBB/Movie.2026.1080p-GRP.part2.rar
-                            https://rapidgator.net/file/ccc/Movie.2026.1080p-GRP.part1.rar.html
-                            https://rapidgator.net/file/ddd/Movie.2026.1080p-GRP.part2.rar.html
-                            """;
+            https://nitroflare.com/view/AAA/Movie.2026.1080p-GRP.part1.rar
+            https://nitroflare.com/view/BBB/Movie.2026.1080p-GRP.part2.rar
+            https://rapidgator.net/file/ccc/Movie.2026.1080p-GRP.part1.rar.html
+            https://rapidgator.net/file/ddd/Movie.2026.1080p-GRP.part2.rar.html
+            """;
 
         var links = DirectDownloadHelper.PickMirror(text);
 
@@ -145,10 +145,10 @@ public class DirectDownloadHelperTest
 
     // One host offers the whole file, the other the same release split in two archives.
     private const String WholeFileOrArchives = """
-                                               https://rapidgator.net/file/aaa/Movie.2026.2160p.WEB.h265-GRP.mkv
-                                               https://nitroflare.com/view/BBB/Movie.2026.2160p.WEB.h265-GRP.part1.rar
-                                               https://nitroflare.com/view/CCC/Movie.2026.2160p.WEB.h265-GRP.part2.rar
-                                               """;
+        https://rapidgator.net/file/aaa/Movie.2026.2160p.WEB.h265-GRP.mkv
+        https://nitroflare.com/view/BBB/Movie.2026.2160p.WEB.h265-GRP.part1.rar
+        https://nitroflare.com/view/CCC/Movie.2026.2160p.WEB.h265-GRP.part2.rar
+        """;
 
     [Fact]
     public void PlanParts_PreferenceBeatsLinkCountWhenHostsPackageTheReleaseDifferently()
@@ -168,6 +168,7 @@ public class DirectDownloadHelperTest
         Assert.Equal("https://nitroflare.com/view/BBB/Movie.2026.2160p.WEB.h265-GRP.part1.rar\n" +
                      "https://nitroflare.com/view/CCC/Movie.2026.2160p.WEB.h265-GRP.part2.rar",
                      fallback);
+
         Assert.All(DirectDownloadHelper.PlanParts(fallback!), p => Assert.Contains("nitroflare.com", p.Link));
         Assert.Null(DirectDownloadHelper.FallbackLinks(fallback!));
     }
@@ -212,16 +213,17 @@ public class DirectDownloadHelperTest
     public void PlanParts_NeverUsesABlacklistedHostUnlessItIsTheOnlyOne()
     {
         const String text = """
-                            https://nitroflare.com/view/C/Movie.2026.1080p-GRP.part1.rar
-                            https://nitroflare.com/view/D/Movie.2026.1080p-GRP.part2.rar
-                            https://ddownload.com/e/Movie.2026.1080p-GRP.part1.rar
-                            https://ddownload.com/f/Movie.2026.1080p-GRP.part2.rar
-                            """;
+            https://nitroflare.com/view/C/Movie.2026.1080p-GRP.part1.rar
+            https://nitroflare.com/view/D/Movie.2026.1080p-GRP.part2.rar
+            https://ddownload.com/e/Movie.2026.1080p-GRP.part1.rar
+            https://ddownload.com/f/Movie.2026.1080p-GRP.part2.rar
+            """;
 
         var parts = DirectDownloadHelper.PlanParts(text, "nitroflare,ddownload", "nitroflare.com");
 
         Assert.Equal(["https://ddownload.com/e/Movie.2026.1080p-GRP.part1.rar", "https://ddownload.com/f/Movie.2026.1080p-GRP.part2.rar"],
                      parts.Select(p => p.Link));
+
         Assert.All(parts, p => Assert.Empty(p.Mirrors));
         Assert.Null(DirectDownloadHelper.FallbackLinks(text, "nitroflare,ddownload", "nitroflare"));
 
@@ -242,17 +244,18 @@ public class DirectDownloadHelperTest
     public void PlanParts_KeepsTheSameFileOnOtherHostsAsMirrors()
     {
         const String text = """
-                            https://rapidgator.net/file/a/Movie.2026.1080p-GRP.part1.rar.html
-                            https://rapidgator.net/file/b/Movie.2026.1080p-GRP.part2.rar.html
-                            https://nitroflare.com/view/C/Movie.2026.1080p-GRP.part1.rar
-                            https://nitroflare.com/view/D/Movie.2026.1080p-GRP.part2.rar
-                            https://ddownload.com/e/Movie.2026.1080p-GRP.part2.rar
-                            """;
+            https://rapidgator.net/file/a/Movie.2026.1080p-GRP.part1.rar.html
+            https://rapidgator.net/file/b/Movie.2026.1080p-GRP.part2.rar.html
+            https://nitroflare.com/view/C/Movie.2026.1080p-GRP.part1.rar
+            https://nitroflare.com/view/D/Movie.2026.1080p-GRP.part2.rar
+            https://ddownload.com/e/Movie.2026.1080p-GRP.part2.rar
+            """;
 
         var parts = DirectDownloadHelper.PlanParts(text);
 
         Assert.Equal(["https://rapidgator.net/file/a/Movie.2026.1080p-GRP.part1.rar.html", "https://rapidgator.net/file/b/Movie.2026.1080p-GRP.part2.rar.html"],
                      parts.Select(p => p.Link));
+
         Assert.Equal(["https://nitroflare.com/view/C/Movie.2026.1080p-GRP.part1.rar"], parts[0].Mirrors);
         Assert.Equal(["https://nitroflare.com/view/D/Movie.2026.1080p-GRP.part2.rar", "https://ddownload.com/e/Movie.2026.1080p-GRP.part2.rar"], parts[1].Mirrors);
     }
@@ -293,7 +296,9 @@ public class DirectDownloadHelperTest
 
     [Theory]
     [InlineData("https://abc.debrid.it/dl/xyz/My%20Movie.part1.rar", "https://rapidgator.net/file/a/other.rar.html", "My Movie.part1.rar")]
-    [InlineData("https://df4ea4.debrid.it/dl?file=5h1lxtq4a20a36be41d9816", "https://rapidgator.net/file/a63f/tracker.2024.s04e09.2160p.web.h265-glhf.mkv", "tracker.2024.s04e09.2160p.web.h265-glhf.mkv")]
+    [InlineData("https://df4ea4.debrid.it/dl?file=5h1lxtq4a20a36be41d9816",
+                   "https://rapidgator.net/file/a63f/tracker.2024.s04e09.2160p.web.h265-glhf.mkv",
+                   "tracker.2024.s04e09.2160p.web.h265-glhf.mkv")]
     [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://rapidgator.net/file/a/Show.S01E01.part2.rar.html", "Show.S01E01.part2.rar")]
     [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://nitroflare.com/view/ABC/Show.S01E01.mkv", "Show.S01E01.mkv")]
     [InlineData("https://df4ea4.debrid.it/dl?file=5h1", "https://host.example/download/1234", null)]

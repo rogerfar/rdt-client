@@ -84,25 +84,60 @@ public class DownloadPathSettingsValidatorTests
     [InlineData(DownloadClient.Aria2c, false, true, true)]
     [InlineData(DownloadClient.Symlink, false, true, false)]
     [InlineData(DownloadClient.DownloadStation, false, true, false)]
-    public void ValidateUpdates_RequiresAbsolutePathsOnlyForActiveManagedLayout(DownloadClient client, Boolean subfolder,
-                                                                              Boolean strip, Boolean rejectsRelative)
+    public void ValidateUpdates_RequiresAbsolutePathsOnlyForActiveManagedLayout(DownloadClient client,
+                                                                                Boolean subfolder,
+                                                                                Boolean strip,
+                                                                                Boolean rejectsRelative)
     {
-        var settings = new DbSettingsDownloadClient { Client = client, CreateSubfolderForSingleFile = subfolder, StripIndexerPrefix = strip };
-        var updates = new List<SettingProperty> { new() { Key = "DownloadClient:DownloadPath", Value = "downloads/relative" } };
+        var settings = new DbSettingsDownloadClient
+        {
+            Client = client,
+            CreateSubfolderForSingleFile = subfolder,
+            StripIndexerPrefix = strip
+        };
+
+        var updates = new List<SettingProperty>
+        {
+            new()
+            {
+                Key = "DownloadClient:DownloadPath",
+                Value = "downloads/relative"
+            }
+        };
 
         var exception = Record.Exception(() => DownloadPathSettingsValidator.ValidateUpdates(updates, settings));
-        if (rejectsRelative) Assert.IsType<ValidationException>(exception);
-        else Assert.Null(exception);
+
+        if (rejectsRelative)
+        {
+            Assert.IsType<ValidationException>(exception);
+        }
+        else
+        {
+            Assert.Null(exception);
+        }
     }
 
     [Fact]
     public void ValidateUpdates_ParsesJsonValuesAndValidatesEffectivePathsWhenEnablingManagedLayout()
     {
-        var settings = new DbSettingsDownloadClient { DownloadPath = "legacy-relative", Client = DownloadClient.Symlink };
+        var settings = new DbSettingsDownloadClient
+        {
+            DownloadPath = "legacy-relative",
+            Client = DownloadClient.Symlink
+        };
+
         var updates = new List<SettingProperty>
         {
-            new() { Key = "DownloadClient:Client", Value = JsonSerializer.Deserialize<JsonElement>("1") },
-            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = JsonSerializer.Deserialize<JsonElement>("false") }
+            new()
+            {
+                Key = "DownloadClient:Client",
+                Value = JsonSerializer.Deserialize<JsonElement>("1")
+            },
+            new()
+            {
+                Key = "DownloadClient:CreateSubfolderForSingleFile",
+                Value = JsonSerializer.Deserialize<JsonElement>("false")
+            }
         };
 
         var exception = Assert.Throws<ValidationException>(() => DownloadPathSettingsValidator.ValidateUpdates(updates, settings));
@@ -112,11 +147,23 @@ public class DownloadPathSettingsValidatorTests
     [Fact]
     public void ValidateUpdates_UnchangedLegacyInvalidRootDoesNotBlockAnUnrelatedEdit()
     {
-        var settings = new DbSettingsDownloadClient { MappedPath = @"C:\DownloadsC:\Downloads" };
+        var settings = new DbSettingsDownloadClient
+        {
+            MappedPath = @"C:\DownloadsC:\Downloads"
+        };
+
         var updates = new List<SettingProperty>
         {
-            new() { Key = "DownloadClient:MappedPath", Value = settings.MappedPath },
-            new() { Key = "General:DownloadLimit", Value = 3 }
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = settings.MappedPath
+            },
+            new()
+            {
+                Key = "General:DownloadLimit",
+                Value = 3
+            }
         };
 
         DownloadPathSettingsValidator.ValidateUpdates(updates, settings);
@@ -126,10 +173,19 @@ public class DownloadPathSettingsValidatorTests
     public void ValidateUpdates_MatchesFirstValueWinsSemanticsOfSettingData()
     {
         var settings = new DbSettingsDownloadClient();
+
         var updates = new List<SettingProperty>
         {
-            new() { Key = "DownloadClient:MappedPath", Value = @"C:\DownloadsC:\Downloads" },
-            new() { Key = "DownloadClient:MappedPath", Value = @"M:\D" }
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = @"C:\DownloadsC:\Downloads"
+            },
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = @"M:\D"
+            }
         };
 
         Assert.Throws<ValidationException>(() => DownloadPathSettingsValidator.ValidateUpdates(updates, settings));

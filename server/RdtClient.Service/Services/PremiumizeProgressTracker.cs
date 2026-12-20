@@ -19,10 +19,9 @@ public class PremiumizeProgressTracker : IPremiumizeProgressTracker
         var now = UtcNow;
         var clampedProgress = Math.Clamp(progressFraction, 0.0, 1.0);
 
-        _entries.AddOrUpdate(
-            torrentId,
-            _ => CreateEntry(clampedProgress, now),
-            (_, existing) => UpdateEntry(existing, clampedProgress, now));
+        _entries.AddOrUpdate(torrentId,
+                             _ => CreateEntry(clampedProgress, now),
+                             (_, existing) => UpdateEntry(existing, clampedProgress, now));
     }
 
     public Boolean IsStalled(Guid torrentId)

@@ -35,6 +35,7 @@ public class LongLocalPathRegressionTests
         var fs = new MockFileSystem();
 
         LocalPathPlan? plan = null;
+
         foreach (var download in downloads)
         {
             plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
@@ -49,6 +50,7 @@ public class LongLocalPathRegressionTests
         Assert.True(plan.Directory.Length < directory.Length);
         Assert.Equal(IndexerPrefix + directory, torrent.RdName);
         Assert.Equal(2, plan.Files.Count);
+
         foreach (var download in downloads)
         {
             var assigned = plan.Files[download.DownloadId];
@@ -58,6 +60,7 @@ public class LongLocalPathRegressionTests
             Assert.StartsWith(plan.Directory + "/", assigned.RelativePath);
             AssertWindowsPathsFit(plan, download.DownloadId);
         }
+
         Assert.Empty(fs.AllFiles);
     }
 
@@ -67,7 +70,7 @@ public class LongLocalPathRegressionTests
         var nested = "Season " + new String('S', 170) + "/Subtitles " + new String('T', 120);
         var longName = new String('E', 180) + ".mkv";
         var shortName = "English.srt";
-        var torrent = Torrent(new String('D', 120), nested + "/" + longName, nested + "/" + shortName);
+        var torrent = Torrent(new('D', 120), nested + "/" + longName, nested + "/" + shortName);
         var first = Download(torrent, longName);
         var second = Download(torrent, shortName);
         var fs = new MockFileSystem();
@@ -94,7 +97,7 @@ public class LongLocalPathRegressionTests
     public void MultiFile_ShortFileStartsBeforeLongFile_StillReservesEnoughSpaceForWholeInventory()
     {
         var longName = new String('F', 250) + ".mkv";
-        var torrent = Torrent(new String('D', 200), "readme.txt", longName);
+        var torrent = Torrent(new('D', 200), "readme.txt", longName);
         var shortDownload = Download(torrent, "readme.txt");
         var longDownload = Download(torrent, longName);
         var settings = Settings();
@@ -120,12 +123,17 @@ public class LongLocalPathRegressionTests
     {
         var settings = Settings();
         var longRoot = @"R:\" + new String('R', 90) + @"\incoming";
+
         if (longestRoot == "mapped")
         {
             settings.MappedPath = longRoot;
             settings.Aria2cDownloadPath = "/srv/aria/downloads";
         }
-        else settings.Aria2cDownloadPath = longRoot;
+        else
+        {
+            settings.Aria2cDownloadPath = longRoot;
+        }
+
         var name = new String('N', 260) + ".mkv";
         var torrent = Torrent("Display", name);
         var download = Download(torrent, name);
@@ -136,6 +144,7 @@ public class LongLocalPathRegressionTests
         Assert.Null(plan.Directory);
         AssertWindowsPathsFit(plan, download.DownloadId);
         Assert.Equal(".mkv", Path.GetExtension(plan.Files[download.DownloadId].RelativePath));
+
         if (longestRoot == "mapped")
         {
             // Remote POSIX paths retain their syntax even when RDT runs on Windows.
@@ -162,11 +171,13 @@ public class LongLocalPathRegressionTests
         Assert.Equal(first.Files[download.DownloadId].RelativePath, repeat.Files[download.DownloadId].RelativePath);
         Assert.Equal(".mkv", Path.GetExtension(first.Files[download.DownloadId].RelativePath));
         var strictUnicode = new UnicodeEncoding(false, false, true);
+
         foreach (var component in first.Files[download.DownloadId].RelativePath.Split('/'))
         {
             Assert.NotEmpty(strictUnicode.GetBytes(component));
             Assert.DoesNotContain('\uFFFD', component);
         }
+
         torrent.LocalPathPlan = LocalPathHelper.SerializePlan(first);
         Assert.Equal(first.Files[download.DownloadId].RelativePath, LocalPathHelper.GetPlan(torrent)!.Files[download.DownloadId].RelativePath);
         AssertWindowsPathsFit(first, download.DownloadId);
@@ -185,7 +196,7 @@ public class LongLocalPathRegressionTests
         var original = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
         Assert.NotNull(original);
         var occupied = LocalPathHelper.GetFilePath(original, download.DownloadId) + occupiedSuffix;
-        fs.AddFile(occupied, new MockFileData("Existing unrelated control file"));
+        fs.AddFile(occupied, new("Existing unrelated control file"));
 
         var alternative = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
         var repeat = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
@@ -221,11 +232,17 @@ public class LongLocalPathRegressionTests
         var nestedPath = LocalPathHelper.GetFilePath(final, nested.DownloadId);
         var nestedParent = Path.GetDirectoryName(nestedPath)!;
         Assert.Equal(parentName, Path.GetFileName(nestedParent));
-        Assert.DoesNotContain(nestedParent, new[] { dataPath, dataPath + ".aria2", dataPath + LocalPathHelper.OwnerSuffix });
+
+        Assert.DoesNotContain(nestedParent,
+                              new[]
+                              {
+                                  dataPath, dataPath + ".aria2", dataPath + LocalPathHelper.OwnerSuffix
+                              });
+
         LocalPathHelper.PrepareFile(final, data.DownloadId, fs);
         LocalPathHelper.PrepareFile(final, nested.DownloadId, fs);
-        fs.AddFile(dataPath, new MockFileData("Video"));
-        fs.AddFile(nestedPath, new MockFileData("Nested subtitle"));
+        fs.AddFile(dataPath, new("Video"));
+        fs.AddFile(nestedPath, new("Nested subtitle"));
         LocalPathHelper.DeleteFiles(final, fs, data.DownloadId);
         Assert.Equal("Nested subtitle", fs.File.ReadAllText(nestedPath));
         Assert.True(fs.Directory.Exists(nestedParent));
@@ -242,7 +259,7 @@ public class LongLocalPathRegressionTests
         var fs = new MockFileSystem();
         var settings = Settings();
         var sentinel = Path.Combine(settings.DownloadPath, Category, "A", "unrelated.txt");
-        fs.AddFile(sentinel, new MockFileData("Existing folder is not ours"));
+        fs.AddFile(sentinel, new("Existing folder is not ours"));
 
         var first = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
         var repeat = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
@@ -269,13 +286,30 @@ public class LongLocalPathRegressionTests
         torrent.LocalPathPlan = LocalPathHelper.SerializePlan(initial);
         LocalPathHelper.PrepareFile(initial, existing.DownloadId, fs);
         var existingPath = LocalPathHelper.GetFilePath(initial, existing.DownloadId);
-        fs.AddFile(existingPath, new MockFileData("Existing owned data"));
+        fs.AddFile(existingPath, new("Existing owned data"));
+
         torrent.RdFiles = JsonSerializer.Serialize(new[]
         {
-            new DebridClientFile { Id = 1, Path = "Extras", Selected = true },
-            new DebridClientFile { Id = 2, Path = "Episode.mkv", Selected = true },
-            new DebridClientFile { Id = 3, Path = "Extras/bonus.mkv", Selected = true }
+            new DebridClientFile
+            {
+                Id = 1,
+                Path = "Extras",
+                Selected = true
+            },
+            new DebridClientFile
+            {
+                Id = 2,
+                Path = "Episode.mkv",
+                Selected = true
+            },
+            new DebridClientFile
+            {
+                Id = 3,
+                Path = "Extras/bonus.mkv",
+                Selected = true
+            }
         });
+
         var added = Download(torrent, "bonus.mkv");
 
         var extended = LocalPathHelper.CreateOrExtendPlan(torrent, added, settings, [], fs);
@@ -286,7 +320,7 @@ public class LongLocalPathRegressionTests
         Assert.NotEqual(existingPath, Path.GetDirectoryName(addedPath));
         Assert.Equal("Existing owned data", fs.File.ReadAllText(existingPath));
         LocalPathHelper.PrepareFile(extended, added.DownloadId, fs);
-        fs.AddFile(addedPath, new MockFileData("New nested file"));
+        fs.AddFile(addedPath, new("New nested file"));
         LocalPathHelper.DeleteFiles(extended, fs, added.DownloadId);
         Assert.Equal("Existing owned data", fs.File.ReadAllText(existingPath));
         AssertWindowsPathsFit(extended, existing.DownloadId);
@@ -313,11 +347,15 @@ public class LongLocalPathRegressionTests
         Assert.NotNull(final);
         Assert.Equal(first.Files[firstDownload.DownloadId].RelativePath, final.Files[firstDownload.DownloadId].RelativePath);
         Assert.False(String.Equals(final.DirectoryPaths["A"], final.DirectoryPaths["a"], StringComparison.OrdinalIgnoreCase));
+
         Assert.False(String.Equals(Parent(final.Files[firstDownload.DownloadId].RelativePath),
-                                   Parent(final.Files[secondDownload.DownloadId].RelativePath), StringComparison.OrdinalIgnoreCase));
+                                   Parent(final.Files[secondDownload.DownloadId].RelativePath),
+                                   StringComparison.OrdinalIgnoreCase));
+
         AssertWindowsPathsFit(final, firstDownload.DownloadId);
         AssertWindowsPathsFit(final, secondDownload.DownloadId);
         torrent.LocalPathPlan = LocalPathHelper.SerializePlan(final);
+
         Assert.Equal(final.Files[secondDownload.DownloadId].RelativePath,
                      LocalPathHelper.GetPlan(torrent)!.Files[secondDownload.DownloadId].RelativePath);
     }
@@ -326,13 +364,19 @@ public class LongLocalPathRegressionTests
     public void LegacyVersionOne_259CharacterOwnerPath_RestoresAndRetriesWithoutRelocating()
     {
         var settings = Settings();
+
         // Keep the mapped root as the longest Windows root, independent of the CI
         // runner's temporary-directory length. This path belongs only to MockFileSystem.
-        if (OperatingSystem.IsWindows()) settings.DownloadPath = @"C:\D";
+        if (OperatingSystem.IsWindows())
+        {
+            settings.DownloadPath = @"C:\D";
+        }
+
         var mappedRoot = settings.MappedPath + "\\" + Category;
         var legacyName = new String('L', 249 - mappedRoot.Length - 1 - ".mkv".Length) + ".mkv";
         var torrent = Torrent("Legacy", legacyName);
         var download = Download(torrent, legacyName);
+
         var plan = new LocalPathPlan
         {
             Version = 1,
@@ -343,21 +387,32 @@ public class LongLocalPathRegressionTests
             Directory = null,
             Files = new()
             {
-                [download.DownloadId] = new() { RelativePath = legacyName, OriginalFileName = legacyName }
+                [download.DownloadId] = new()
+                {
+                    RelativePath = legacyName,
+                    OriginalFileName = legacyName
+                }
             }
         };
+
         // Use the actual experimental.1 shape, which has no DirectoryPaths property.
         var serialized = JsonSerializer.Serialize(new
         {
-            plan.Version, plan.Client, plan.DownloadRoot, plan.MappedRoot,
-            plan.Aria2Root, plan.Directory, plan.Files
+            plan.Version,
+            plan.Client,
+            plan.DownloadRoot,
+            plan.MappedRoot,
+            plan.Aria2Root,
+            plan.Directory,
+            plan.Files
         });
+
         torrent.LocalPathPlan = serialized;
         var fs = new MockFileSystem();
         LocalPathHelper.PrepareFile(plan, download.DownloadId, fs);
         var originalPath = LocalPathHelper.GetFilePath(plan, download.DownloadId);
-        fs.AddFile(originalPath, new MockFileData("Existing partial bytes"));
-        fs.AddFile(originalPath + ".aria2", new MockFileData("Existing resume state"));
+        fs.AddFile(originalPath, new("Existing partial bytes"));
+        fs.AddFile(originalPath + ".aria2", new("Existing resume state"));
         settings.MappedPath = @"Z:\changed";
         settings.DownloadPath = Path.Combine(Path.GetTempPath(), "changed-root");
 
@@ -379,7 +434,7 @@ public class LongLocalPathRegressionTests
     public void LongMultiFilePlan_RestartAndRetryKeepAssignmentsAndCleanupPreservesSiblingData()
     {
         var filename = new String('F', 235) + ".mkv";
-        var torrent = Torrent(new String('D', 180), filename, "English.srt");
+        var torrent = Torrent(new('D', 180), filename, "English.srt");
         var firstDownload = Download(torrent, filename);
         var secondDownload = Download(torrent, "English.srt");
         var settings = Settings();
@@ -394,11 +449,11 @@ public class LongLocalPathRegressionTests
         var secondPath = LocalPathHelper.GetFilePath(planned, secondDownload.DownloadId);
         LocalPathHelper.PrepareFile(planned, firstDownload.DownloadId, fs);
         LocalPathHelper.PrepareFile(planned, secondDownload.DownloadId, fs);
-        fs.AddFile(firstPath, new MockFileData("Partial video"));
-        fs.AddFile(firstPath + ".aria2", new MockFileData("Resume state"));
-        fs.AddFile(secondPath, new MockFileData("Completed subtitle"));
+        fs.AddFile(firstPath, new("Partial video"));
+        fs.AddFile(firstPath + ".aria2", new("Resume state"));
+        fs.AddFile(secondPath, new("Completed subtitle"));
         var sentinel = Path.Combine(planned.DownloadRoot, "another-job.mkv");
-        fs.AddFile(sentinel, new MockFileData("Another job must survive"));
+        fs.AddFile(sentinel, new("Another job must survive"));
 
         var restored = LocalPathHelper.GetPlan(torrent);
         Assert.NotNull(restored);
@@ -416,7 +471,7 @@ public class LongLocalPathRegressionTests
         Assert.NotNull(retried);
         Assert.Equal(firstPath, LocalPathHelper.GetFilePath(retried, firstDownload.DownloadId));
         LocalPathHelper.PrepareFile(retried, firstDownload.DownloadId, fs);
-        fs.AddFile(firstPath, new MockFileData("Retried complete video"));
+        fs.AddFile(firstPath, new("Retried complete video"));
 
         LocalPathHelper.DeleteFiles(retried, fs);
 
@@ -445,12 +500,17 @@ public class LongLocalPathRegressionTests
     private static void AssertWindowsPathsFit(LocalPathPlan plan, Guid downloadId)
     {
         var relative = plan.Files[downloadId].RelativePath;
-        foreach (var root in new[] { plan.MappedRoot, plan.Aria2Root })
+
+        foreach (var root in new[]
+        {
+            plan.MappedRoot, plan.Aria2Root
+        })
         {
             var data = root.TrimEnd('\\', '/') + "\\" + relative;
             Assert.InRange(data.Length + LocalPathHelper.OwnerSuffix.Length, 1, NewWindowsPathLimit);
             Assert.InRange(data.Length + ".aria2".Length, 1, NewWindowsPathLimit);
         }
+
         Assert.All(relative.Split('/'), component => Assert.InRange(component.Length, 1, 255));
         Assert.InRange(Leaf(relative).Length + LocalPathHelper.OwnerSuffix.Length, 1, 255);
     }
@@ -495,7 +555,9 @@ public class LongLocalPathRegressionTests
             Link = "https://example.invalid/download/" + Uri.EscapeDataString(name),
             Path = "https://example.invalid/restricted/" + Uri.EscapeDataString(name)
         };
+
         torrent.Downloads.Add(download);
+
         return download;
     }
 

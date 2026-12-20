@@ -65,7 +65,7 @@ public class ExtractionProgressTracker(Int64 totalBytes) : IProgress<ProgressRep
                 return;
             }
 
-            var percentage = (Int32) Math.Floor((_completedBytes + _currentEntryBytes) * 100.0 / totalBytes);
+            var percentage = (Int32)Math.Floor((_completedBytes + _currentEntryBytes) * 100.0 / totalBytes);
 
             percentage = Math.Clamp(percentage, 0, 100);
 

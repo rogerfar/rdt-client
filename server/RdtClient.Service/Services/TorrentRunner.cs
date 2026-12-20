@@ -639,6 +639,7 @@ public class TorrentRunner(
                         await downloads.UpdateCompleted(download.DownloadId, DateTimeOffset.UtcNow);
                         download.Error = ex.Message;
                         download.Completed = DateTimeOffset.UtcNow;
+
                         continue;
                     }
 
@@ -860,7 +861,7 @@ public class TorrentRunner(
 
                     if (totalDownloadBytes > 0)
                     {
-                        completePerc = (Int32) (((Double) totalDoneBytes / totalDownloadBytes) * 100);
+                        completePerc = (Int32)(((Double)totalDoneBytes / totalDownloadBytes) * 100);
                     }
 
                     if (completeCount == torrent.Downloads.Count)

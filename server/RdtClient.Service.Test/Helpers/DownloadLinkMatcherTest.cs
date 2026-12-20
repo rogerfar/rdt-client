@@ -11,10 +11,20 @@ public class DownloadLinkMatcherTest
     [InlineData(null)]
     public void Match_KnownIdentity_RejectsUnidentifiedReplacementEvenWhenItIsTheOnlyLink(String? fileName)
     {
-        var download = new Download { FileName = "video.mkv", ProviderPath = "Disc/video.mkv", Path = "https://example.invalid/old" };
+        var download = new Download
+        {
+            FileName = "video.mkv",
+            ProviderPath = "Disc/video.mkv",
+            Path = "https://example.invalid/old"
+        };
+
         var infos = new List<DownloadInfo>
         {
-            new() { FileName = fileName, RestrictedLink = "https://example.invalid/replacement" }
+            new()
+            {
+                FileName = fileName,
+                RestrictedLink = "https://example.invalid/replacement"
+            }
         };
 
         Assert.Null(DownloadLinkMatcher.Match(infos, download));
@@ -23,10 +33,20 @@ public class DownloadLinkMatcherTest
     [Fact]
     public void Match_KnownIdentity_CanReuseItsUnchangedLinkWhenNoSourcePathsAreReturned()
     {
-        var download = new Download { FileName = "video.mkv", ProviderPath = "Disc/video.mkv", Path = "https://example.invalid/same" };
+        var download = new Download
+        {
+            FileName = "video.mkv",
+            ProviderPath = "Disc/video.mkv",
+            Path = "https://example.invalid/same"
+        };
+
         var infos = new List<DownloadInfo>
         {
-            new() { FileName = "video.mkv", RestrictedLink = download.Path }
+            new()
+            {
+                FileName = "video.mkv",
+                RestrictedLink = download.Path
+            }
         };
 
         Assert.Equal(infos[0], DownloadLinkMatcher.Match(infos, download));
@@ -37,11 +57,27 @@ public class DownloadLinkMatcherTest
     [InlineData(@"\Disc2\video.mkv")]
     public void Match_PersistedProviderIdentity_SelectsOwnRefreshedLink(String providerPath)
     {
-        var download = new Download { FileName = "video.mkv", ProviderPath = providerPath, Path = "https://example.invalid/old" };
+        var download = new Download
+        {
+            FileName = "video.mkv",
+            ProviderPath = providerPath,
+            Path = "https://example.invalid/old"
+        };
+
         var infos = new List<DownloadInfo>
         {
-            new() { FileName = "video.mkv", ProviderPath = "Disc1/video.mkv", RestrictedLink = "https://example.invalid/new-first" },
-            new() { FileName = "video.mkv", ProviderPath = "Disc2/video.mkv", RestrictedLink = "https://example.invalid/new-second" }
+            new()
+            {
+                FileName = "video.mkv",
+                ProviderPath = "Disc1/video.mkv",
+                RestrictedLink = "https://example.invalid/new-first"
+            },
+            new()
+            {
+                FileName = "video.mkv",
+                ProviderPath = "Disc2/video.mkv",
+                RestrictedLink = "https://example.invalid/new-second"
+            }
         };
 
         Assert.Equal(infos[1], DownloadLinkMatcher.Match(infos, download));
@@ -50,10 +86,21 @@ public class DownloadLinkMatcherTest
     [Fact]
     public void Match_KnownIdentityDisappeared_DoesNotAdoptTheOnlyRemainingSibling()
     {
-        var download = new Download { FileName = "video.mkv", ProviderPath = "Disc2/video.mkv", Path = "https://example.invalid/old" };
+        var download = new Download
+        {
+            FileName = "video.mkv",
+            ProviderPath = "Disc2/video.mkv",
+            Path = "https://example.invalid/old"
+        };
+
         var infos = new List<DownloadInfo>
         {
-            new() { FileName = "video.mkv", ProviderPath = "Disc1/video.mkv", RestrictedLink = "https://example.invalid/new" }
+            new()
+            {
+                FileName = "video.mkv",
+                ProviderPath = "Disc1/video.mkv",
+                RestrictedLink = "https://example.invalid/new"
+            }
         };
 
         Assert.Null(DownloadLinkMatcher.Match(infos, download));
@@ -62,11 +109,24 @@ public class DownloadLinkMatcherTest
     [Fact]
     public void Match_CaseDistinctNames_UseExactNameWhenOldRecordHasNoIdentity()
     {
-        var download = new Download { FileName = "video.mkv", Path = "https://example.invalid/old" };
+        var download = new Download
+        {
+            FileName = "video.mkv",
+            Path = "https://example.invalid/old"
+        };
+
         var infos = new List<DownloadInfo>
         {
-            new() { FileName = "Video.mkv", RestrictedLink = "https://example.invalid/new-upper" },
-            new() { FileName = "video.mkv", RestrictedLink = "https://example.invalid/new-lower" }
+            new()
+            {
+                FileName = "Video.mkv",
+                RestrictedLink = "https://example.invalid/new-upper"
+            },
+            new()
+            {
+                FileName = "video.mkv",
+                RestrictedLink = "https://example.invalid/new-lower"
+            }
         };
 
         Assert.Equal(infos[1], DownloadLinkMatcher.Match(infos, download));
@@ -75,11 +135,27 @@ public class DownloadLinkMatcherTest
     [Fact]
     public void Match_DuplicateProviderPaths_AreNotTreatedAsUniqueIdentity()
     {
-        var download = new Download { FileName = "video.mkv", ProviderPath = "Disc/video.mkv", Path = "https://example.invalid/old" };
+        var download = new Download
+        {
+            FileName = "video.mkv",
+            ProviderPath = "Disc/video.mkv",
+            Path = "https://example.invalid/old"
+        };
+
         var infos = new List<DownloadInfo>
         {
-            new() { FileName = "video.mkv", ProviderPath = "Disc/video.mkv", RestrictedLink = "https://example.invalid/new-first" },
-            new() { FileName = "video.mkv", ProviderPath = "Disc/video.mkv", RestrictedLink = "https://example.invalid/new-second" }
+            new()
+            {
+                FileName = "video.mkv",
+                ProviderPath = "Disc/video.mkv",
+                RestrictedLink = "https://example.invalid/new-first"
+            },
+            new()
+            {
+                FileName = "video.mkv",
+                ProviderPath = "Disc/video.mkv",
+                RestrictedLink = "https://example.invalid/new-second"
+            }
         };
 
         Assert.Null(DownloadLinkMatcher.Match(infos, download));

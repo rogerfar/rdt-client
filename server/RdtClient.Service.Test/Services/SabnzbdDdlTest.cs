@@ -57,6 +57,7 @@ public class SabnzbdDdlTest
                              Downloads = [new()]
                          }
                      ]);
+
         _torrentsMock.Setup(t => t.GetDownloadStats(It.IsAny<Guid>())).Returns((0, 1000, 250));
 
         var result = await new Sabnzbd(_loggerMock.Object, _torrentsMock.Object, _appSettings, Settings).GetQueue();
@@ -102,16 +103,20 @@ public class SabnzbdDdlTest
     public async Task AddFile_RoutesStandInNzbToDirectDownloadQueue()
     {
         const String post = "https://ddl-site.example/movie-2026-1080p-web-grp-5-gb/";
+
         var nzb = Encoding.UTF8.GetBytes($"""
-                                          <?xml version="1.0" encoding="UTF-8"?>
-                                          <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"><head>
-                                          <meta type="name">Movie.2026.1080p.WEB-GRP</meta><meta type="x-ddl-post">{post}</meta>
-                                          </head><file poster="b" date="1" subject="s"><groups><group>g</group></groups>
-                                          <segments><segment bytes="1" number="1">x@ddl.invalid</segment></segments></file></nzb>
-                                          """);
+                                         <?xml version="1.0" encoding="UTF-8"?>
+                                         <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"><head>
+                                         <meta type="name">Movie.2026.1080p.WEB-GRP</meta><meta type="x-ddl-post">{post}</meta>
+                                         </head><file poster="b" date="1" subject="s"><groups><group>g</group></groups>
+                                         <segments><segment bytes="1" number="1">x@ddl.invalid</segment></segments></file></nzb>
+                                         """);
 
         _torrentsMock.Setup(t => t.AddDdlToDebridQueue(post, "Movie.2026.1080p.WEB-GRP", It.IsAny<Torrent>()))
-                     .ReturnsAsync(new Torrent { Hash = "ddlhash" });
+                     .ReturnsAsync(new Torrent
+                     {
+                         Hash = "ddlhash"
+                     });
 
         var result = await new Sabnzbd(_loggerMock.Object, _torrentsMock.Object, _appSettings, Settings).AddFile(nzb, "Movie.nzb", "movies", null);
 
@@ -129,7 +134,10 @@ public class SabnzbdDdlTest
                                          """);
 
         _torrentsMock.Setup(t => t.AddNzbFileToDebridQueue(It.IsAny<Byte[]>(), It.IsAny<String?>(), It.IsAny<Torrent>()))
-                     .ReturnsAsync(new Torrent { Hash = "nzbhash" });
+                     .ReturnsAsync(new Torrent
+                     {
+                         Hash = "nzbhash"
+                     });
 
         var result = await new Sabnzbd(_loggerMock.Object, _torrentsMock.Object, _appSettings, Settings).AddFile(nzb, "Real.nzb", "movies", null);
 

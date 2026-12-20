@@ -50,7 +50,11 @@
         @for (torrent of sortedTorrents; track torrent.torrentId) {
           <tr (click)="openTorrent(torrent.torrentId)">
             <td (click)="$event.stopPropagation()">
-              <input type="checkbox" (click)="toggleSelect(torrent.torrentId)" [checked]="isSelected(torrent.torrentId)" />
+              <input
+                type="checkbox"
+                (click)="toggleSelect(torrent.torrentId)"
+                [checked]="isSelected(torrent.torrentId)"
+              />
             </td>
             <td class="break-all">
               <span class="tag is-light type-tag" [ngClass]="typeClass(torrent)">{{ typeLabel(torrent) }}</span>
@@ -66,10 +70,10 @@
               {{ torrent.rdSeeders }}
             </td>
             <td>
-              {{ (torrent.filesCount ?? torrent.files?.length ?? 0) | number }}
+              {{ torrent.filesCount ?? torrent.files?.length ?? 0 | number }}
             </td>
             <td>
-              {{ (torrent.downloadsCount ?? torrent.downloads?.length ?? 0) | number }}
+              {{ torrent.downloadsCount ?? torrent.downloads?.length ?? 0 | number }}
             </td>
             <td>
               {{ torrent.rdSize | filesize }}
@@ -110,10 +114,12 @@
               >
               <span class="mobile-card-detail"><span class="detail-label">Seeders</span> {{ torrent.rdSeeders }}</span>
               <span class="mobile-card-detail"
-                ><span class="detail-label">Files</span> {{ (torrent.filesCount ?? torrent.files?.length ?? 0) | number }}</span
+                ><span class="detail-label">Files</span>
+                {{ torrent.filesCount ?? torrent.files?.length ?? 0 | number }}</span
               >
               <span class="mobile-card-detail"
-                ><span class="detail-label">Downloads</span> {{ (torrent.downloadsCount ?? torrent.downloads?.length ?? 0) | number }}</span
+                ><span class="detail-label">Downloads</span>
+                {{ torrent.downloadsCount ?? torrent.downloads?.length ?? 0 | number }}</span
               >
             </div>
           </div>

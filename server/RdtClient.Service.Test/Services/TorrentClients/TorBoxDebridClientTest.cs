@@ -901,7 +901,7 @@ public class TorBoxDebridClientTest
         // Assert
         _loggerMock.Verify(x => x.Log(LogLevel.Information,
                                       It.IsAny<EventId>(),
-                                      It.Is<It.IsAnyType>((v, t) => v.ToString()!.Contains("unmapped status") && v.ToString()!.Contains("some-unknown-status")),
+                                      It.Is<It.IsAnyType>((v, t) => v != null && v.ToString()!.Contains("unmapped status") && v.ToString()!.Contains("some-unknown-status")),
                                       It.IsAny<Exception>(),
                                       It.Is<Func<It.IsAnyType, Exception?, String>>((v, t) => true)),
                            Times.Once);
@@ -1113,6 +1113,7 @@ public class TorBoxDebridClientTest
 
         torBoxClientMock.Setup(m => m.Torrents).Returns(torrentsApiMock.Object);
         clientMock.Protected().Setup<ITorBoxNetClient>("GetClient", ItExpr.IsAny<String>()).Returns(torBoxClientMock.Object);
+
         clientMock.Protected()
                   .Setup<Task<Response>>("ControlQueued", 77, "delete")
                   .ReturnsAsync(new Response

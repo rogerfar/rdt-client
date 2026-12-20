@@ -12,7 +12,10 @@ public class TorrentFileHelperTest
         return new()
         {
             ["length"] = new BEncodedNumber(length),
-            ["path"] = new BEncodedList { new BEncodedString(name) }
+            ["path"] = new BEncodedList
+            {
+                new BEncodedString(name)
+            }
         };
     }
 
@@ -23,7 +26,11 @@ public class TorrentFileHelperTest
             ["name"] = new BEncodedString("Movie.1982.2160p.WEB-GRP"),
             ["piece length"] = new BEncodedNumber(16384),
             ["pieces"] = new BEncodedString(new Byte[20]),
-            ["files"] = new BEncodedList { File(10, "movie.mkv"), File(5, "movie.nfo") }
+            ["files"] = new BEncodedList
+            {
+                File(10, "movie.mkv"),
+                File(5, "movie.nfo")
+            }
         };
 
         if (hybrid)
@@ -32,11 +39,23 @@ public class TorrentFileHelperTest
             // movie.mkv, which is what MonoTorrent rejects.
             BEncodedDictionary Leaf(Int64 length)
             {
-                return new() { [""] = new BEncodedDictionary { ["length"] = new BEncodedNumber(length), ["pieces root"] = new BEncodedString(new Byte[32]) } };
+                return new()
+                {
+                    [""] = new BEncodedDictionary
+                    {
+                        ["length"] = new BEncodedNumber(length),
+                        ["pieces root"] = new BEncodedString(new Byte[32])
+                    }
+                };
             }
 
             info["meta version"] = new BEncodedNumber(2);
-            info["file tree"] = new BEncodedDictionary { ["movie.mkv"] = Leaf(10), ["movie.nfo"] = Leaf(5) };
+
+            info["file tree"] = new BEncodedDictionary
+            {
+                ["movie.mkv"] = Leaf(10),
+                ["movie.nfo"] = Leaf(5)
+            };
         }
 
         return info;
@@ -49,8 +68,14 @@ public class TorrentFileHelperTest
             ["announce"] = new BEncodedString("udp://tracker.example:1337/announce"),
             ["announce-list"] = new BEncodedList
             {
-                new BEncodedList { new BEncodedString("udp://tracker.example:1337/announce") },
-                new BEncodedList { new BEncodedString("https://other.example/announce") }
+                new BEncodedList
+                {
+                    new BEncodedString("udp://tracker.example:1337/announce")
+                },
+                new BEncodedList
+                {
+                    new BEncodedString("https://other.example/announce")
+                }
             },
             ["info"] = info
         }.Encode();

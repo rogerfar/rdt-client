@@ -64,8 +64,7 @@ public class BezzadDownloader : IDownloader
                 UserAgent = $"rdt-client",
                 ProtocolVersion = HttpVersion.Version11,
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-                KeepAlive = true,
-                UseDefaultCredentials = false
+                KeepAlive = true
             }
         };
 
@@ -83,7 +82,7 @@ public class BezzadDownloader : IDownloader
             DownloadProgress.Invoke(this,
                                     new()
                                     {
-                                        Speed = (Int64) args.BytesPerSecondSpeed,
+                                        Speed = (Int64)args.BytesPerSecondSpeed,
                                         BytesDone = args.ReceivedBytesSize,
                                         BytesTotal = args.TotalBytesToReceive,
                                         BytesAdded = args.ProgressedByteSize
@@ -129,7 +128,7 @@ public class BezzadDownloader : IDownloader
             return 0;
         }
 
-        var total = (Int64) maxSpeedMegabytes * 1024 * 1024;
+        var total = (Int64)maxSpeedMegabytes * 1024 * 1024;
 
         if (!shared || activeCount <= 1)
         {
@@ -352,7 +351,7 @@ public class BezzadDownloader : IDownloader
 
         if (compatibleRemoteAddresses.Length == 0)
         {
-            throw new SocketException((Int32) SocketError.HostNotFound);
+            throw new SocketException((Int32)SocketError.HostNotFound);
         }
 
         Exception? lastError = null;

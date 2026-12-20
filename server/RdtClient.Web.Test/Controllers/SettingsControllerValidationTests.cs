@@ -17,7 +17,13 @@ public class SettingsControllerValidationTests
         settings.Setup(s => s.Update(It.IsAny<IList<SettingProperty>>())).ThrowsAsync(new ValidationException(message));
         var controller = new SettingsController(settings.Object, null!);
 
-        var result = await controller.Update([new SettingProperty { Key = "DownloadClient:MappedPath", Value = @"C:\DownloadsC:\Downloads" }]);
+        var result = await controller.Update([
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = @"C:\DownloadsC:\Downloads"
+            }
+        ]);
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal(400, badRequest.StatusCode);
@@ -31,7 +37,13 @@ public class SettingsControllerValidationTests
         settings.Setup(s => s.Update(It.IsAny<IList<SettingProperty>>())).Returns(Task.CompletedTask);
         var controller = new SettingsController(settings.Object, null!);
 
-        var result = await controller.Update([new SettingProperty { Key = "DownloadClient:MappedPath", Value = @"C:\Downloads" }]);
+        var result = await controller.Update([
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = @"C:\Downloads"
+            }
+        ]);
 
         Assert.IsType<OkResult>(result);
     }

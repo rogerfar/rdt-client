@@ -17,8 +17,13 @@ public class Aria2cDownloader : IDownloader
 
     private String? _gid;
 
-    public Aria2cDownloader(String? gid, String uri, String filePath, String downloadPath, String? category, String? assignedRemotePath = null,
-                           HttpClient? httpClient = null)
+    public Aria2cDownloader(String? gid,
+                            String uri,
+                            String filePath,
+                            String downloadPath,
+                            String? category,
+                            String? assignedRemotePath = null,
+                            HttpClient? httpClient = null)
     {
         _logger = Log.ForContext<Aria2cDownloader>();
         _logger.Debug($"Instantiated new Aria2c Downloader for URI {uri} to filePath {filePath} and downloadPath {downloadPath} and GID {gid}");
@@ -28,6 +33,7 @@ public class Aria2cDownloader : IDownloader
         _filePath = filePath;
 
         _managedPath = assignedRemotePath != null;
+
         if (assignedRemotePath != null)
         {
             _remotePath = assignedRemotePath.Replace('\\', '/');
@@ -46,7 +52,7 @@ public class Aria2cDownloader : IDownloader
             _remotePath = _filePath;
         }
 
-        httpClient ??= new HttpClient
+        httpClient ??= new()
         {
             Timeout = TimeSpan.FromSeconds(10)
         };
@@ -96,9 +102,14 @@ public class Aria2cDownloader : IDownloader
 
                 var options = new Dictionary<String, Object>
                 {
-                    {"dir", path.Replace('\\', '/')},
-                    {"out", fileName}
+                    {
+                        "dir", path.Replace('\\', '/')
+                    },
+                    {
+                        "out", fileName
+                    }
                 };
+
                 if (_managedPath)
                 {
                     // A different remote filename would invalidate ownership and *arr reporting.
@@ -106,6 +117,7 @@ public class Aria2cDownloader : IDownloader
                     options["allow-overwrite"] = "false";
                     options["continue"] = "true";
                 }
+
                 _gid ??= await _aria2NetClient.AddUriAsync([_uri], options);
 
                 _logger.Debug($"Added download to Aria2, received ID {_gid}");

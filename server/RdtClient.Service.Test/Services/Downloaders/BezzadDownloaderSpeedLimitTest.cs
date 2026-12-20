@@ -154,11 +154,13 @@ public class BezzadDownloaderSpeedLimitTest
                 var downloader = NewDownloader();
 
                 using var start = new ManualResetEventSlim();
+
                 var resume = Task.Run(async () =>
                 {
                     start.Wait();
                     await downloader.Resume();
                 });
+
                 var cancel = Task.Run(async () =>
                 {
                     start.Wait();

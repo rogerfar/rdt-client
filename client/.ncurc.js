@@ -1,4 +1,4 @@
-const minorOnly = ["eslint", "typescript"];
+const minorOnly = ["typescript"];
 const patchOnly = [];
 
 module.exports = {

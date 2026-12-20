@@ -23,10 +23,12 @@ public class PremiumizeProgressTrackerTest
     public void Update_WhenNoProgressForStallThreshold_IsStalled()
     {
         var now = DateTimeOffset.UtcNow;
+
         var tracker = new PremiumizeProgressTracker
         {
             UtcNowOverride = () => now
         };
+
         var torrentId = Guid.NewGuid();
 
         tracker.Update(torrentId, 0.5);
@@ -40,10 +42,12 @@ public class PremiumizeProgressTrackerTest
     public void Update_WhenProgressIncreasesAfterStallPeriod_ResetsStallTimer()
     {
         var now = DateTimeOffset.UtcNow;
+
         var tracker = new PremiumizeProgressTracker
         {
             UtcNowOverride = () => now
         };
+
         var torrentId = Guid.NewGuid();
 
         tracker.Update(torrentId, 0.5);

@@ -23,7 +23,8 @@ public static class DownloadLinkMatcher
             // A refreshed URL can still belong to the same file. The provider path is
             // authoritative when supplied; never replace it with a sibling's basename.
             return SingleOrNull(infos.Where(info => !String.IsNullOrWhiteSpace(info.ProviderPath) &&
-                                                   ProviderFileIdentity.PathEquals(info.ProviderPath, download.ProviderPath)).ToList());
+                                                    ProviderFileIdentity.PathEquals(info.ProviderPath, download.ProviderPath))
+                                     .ToList());
         }
 
         var sameLink = infos.FirstOrDefault(i => String.Equals(i.RestrictedLink, download.Path, StringComparison.Ordinal));
@@ -43,6 +44,7 @@ public static class DownloadLinkMatcher
         if (!String.IsNullOrWhiteSpace(download.FileName))
         {
             var exactFileName = infos.Where(info => String.Equals(info.FileName, download.FileName, StringComparison.Ordinal)).ToList();
+
             if (exactFileName.Count > 0)
             {
                 return SingleOrNull(exactFileName);

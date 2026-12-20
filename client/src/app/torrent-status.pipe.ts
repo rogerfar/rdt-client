@@ -69,14 +69,14 @@ export function getTorrentStatus(torrent: Torrent): string {
     }
 
     if (downloadingCount > 0) {
-      const progress = ((downloadingBytesDone / downloadingBytesTotal) || 0) * 100;
+      const progress = (downloadingBytesDone / downloadingBytesTotal || 0) * 100;
       const speed = fileSizePipe.transform(downloadingSpeed, 'filesize') as string;
 
       return `Downloading file ${downloadingCount + downloadedCount}/${downloads.length} (${progress.toFixed(2)}% - ${speed}/s)`;
     }
 
     if (unpackingCount > 0) {
-      const progress = ((unpackingBytesDone / unpackingBytesTotal) || 0) * 100;
+      const progress = (unpackingBytesDone / unpackingBytesTotal || 0) * 100;
 
       return `Extracting file ${unpackingCount + unpackedCount}/${downloads.length} (${progress.toFixed(2)}%)`;
     }

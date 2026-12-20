@@ -16,7 +16,9 @@ public class LocalPathPlan
     public String DownloadRoot { get; set; } = "";
     public String MappedRoot { get; set; } = "";
     public String Aria2Root { get; set; } = "";
+
     public String? Directory { get; set; }
+
     // Version 2: provider-internal parent paths mapped to stable local parents inside Directory.
     public Dictionary<String, String> DirectoryPaths { get; set; } = [];
     public Dictionary<Guid, LocalPathFile> Files { get; set; } = [];
@@ -25,7 +27,9 @@ public class LocalPathPlan
 public class LocalPathFile
 {
     public String RelativePath { get; set; } = "";
+
     public String OriginalFileName { get; set; } = "";
+
     // Frozen with the assignment. Older plans without this field retain their saved destinations.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public String? ProviderPath { get; set; }

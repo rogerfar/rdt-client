@@ -50,7 +50,14 @@ public class Settings(IServiceScopeFactory serviceScopeFactory) : ISettings
 
     public async Task Update(String settingId, Object? value)
     {
-        DownloadPathSettingsValidator.ValidateUpdates([new SettingProperty { Key = settingId, Value = value }], Current.DownloadClient);
+        DownloadPathSettingsValidator.ValidateUpdates([
+                                                          new()
+                                                          {
+                                                              Key = settingId,
+                                                              Value = value
+                                                          }
+                                                      ],
+                                                      Current.DownloadClient);
 
         using var scope = serviceScopeFactory.CreateScope();
         var settingData = scope.ServiceProvider.GetRequiredService<SettingData>();

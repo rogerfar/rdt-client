@@ -10,6 +10,7 @@ public static class DownloadHelper
     public static String? GetDownloadPath(String downloadPath, Torrent torrent, Download download, IFileSystem? fileSystem = null)
     {
         var plan = LocalPathHelper.GetPlan(torrent);
+
         if (plan != null)
         {
             return LocalPathHelper.GetFilePath(plan, download.DownloadId);
@@ -67,6 +68,7 @@ public static class DownloadHelper
     public static String? GetDownloadPath(Torrent torrent, Download download)
     {
         var plan = LocalPathHelper.GetPlan(torrent);
+
         if (plan != null)
         {
             return plan.Files[download.DownloadId].RelativePath;

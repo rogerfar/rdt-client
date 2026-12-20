@@ -20,6 +20,7 @@ public class PosixLocalPathRegressionTests
         var torrent = Torrent("Display", name);
         var download = Download(torrent, name);
         var settings = Settings(root);
+
         // A POSIX mapped root exercises byte planning even on the Windows test runner.
         settings.MappedPath = "/downloads";
         var plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], new MockFileSystem());
@@ -57,7 +58,7 @@ public class PosixLocalPathRegressionTests
     {
         var parent = String.Concat(Enumerable.Repeat("😀", 90));
         var name = new String('界', 100) + ".mkv";
-        var torrent = Torrent(new String('中', 100), parent + "/" + name, parent + "/English.srt");
+        var torrent = Torrent(new('中', 100), parent + "/" + name, parent + "/English.srt");
         var first = Download(torrent, name);
         var second = Download(torrent, "English.srt");
         var fs = new MockFileSystem();
@@ -107,7 +108,7 @@ public class PosixLocalPathRegressionTests
         var root = "/" + String.Join('/', Enumerable.Repeat(new String('中', 80), 16));
         var parent = String.Concat(Enumerable.Repeat("😀", 90));
         var name = new String('界', 100) + ".mkv";
-        var torrent = Torrent(new String('中', 100), parent + "/" + name, parent + "/English.srt");
+        var torrent = Torrent(new('中', 100), parent + "/" + name, parent + "/English.srt");
         var download = Download(torrent, name);
 
         var plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, Settings(root), [], new MockFileSystem());
@@ -147,7 +148,7 @@ public class PosixLocalPathRegressionTests
         var original = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
         Assert.NotNull(original);
         var occupied = LocalPathHelper.GetFilePath(original, download.DownloadId) + occupiedSuffix;
-        fs.AddFile(occupied, new MockFileData("unrelated"));
+        fs.AddFile(occupied, new("unrelated"));
 
         var alternative = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
         var repeated = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings, [], fs);
@@ -160,6 +161,7 @@ public class PosixLocalPathRegressionTests
         LocalPathHelper.PrepareFile(alternative, download.DownloadId, fs);
         LocalPathHelper.DeleteFiles(alternative, fs);
         Assert.Equal("unrelated", fs.File.ReadAllText(occupied));
+
         // MockFileSystem roots "/downloads" on the current drive when the tests run on Windows.
         Assert.Equal([fs.Path.GetFullPath(occupied)], fs.AllFiles.ToArray());
     }
@@ -238,15 +240,24 @@ public class PosixLocalPathRegressionTests
     private static void AssertPathsFit(LocalPathPlan plan)
     {
         var utf16 = new UnicodeEncoding(false, false, true);
+
         foreach (var file in plan.Files.Values)
         {
             var parts = file.RelativePath.Split('/');
             Assert.All(parts, part => Assert.NotEmpty(utf16.GetBytes(part)));
-            foreach (var root in new[] { plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root })
+
+            foreach (var root in new[]
+            {
+                plan.DownloadRoot, plan.MappedRoot, plan.Aria2Root
+            })
             {
                 var path = root.TrimEnd('/', '\\') + "/" + file.RelativePath;
                 var windows = root.StartsWith(@"\\") || root.StartsWith("//") || root.Length > 1 && root[1] == ':';
-                foreach (var suffix in new[] { "", ".aria2", LocalPathHelper.OwnerSuffix })
+
+                foreach (var suffix in new[]
+                {
+                    "", ".aria2", LocalPathHelper.OwnerSuffix
+                })
                 {
                     if (windows)
                     {
@@ -272,16 +283,32 @@ public class PosixLocalPathRegressionTests
         DownloadRoot = "/downloads",
         MappedRoot = "/downloads",
         Aria2Root = "/downloads",
-        Files = new() { [download.DownloadId] = new() { RelativePath = name, OriginalFileName = name } }
+        Files = new()
+        {
+            [download.DownloadId] = new()
+            {
+                RelativePath = name,
+                OriginalFileName = name
+            }
+        }
     };
 
     private static void SetRoot(DbSettingsDownloadClient settings, String kind, String root)
     {
         switch (kind)
         {
-            case "download": settings.DownloadPath = root; break;
-            case "mapped": settings.MappedPath = root; break;
-            case "aria2": settings.Aria2cDownloadPath = root; break;
+            case "download":
+                settings.DownloadPath = root;
+
+                break;
+            case "mapped":
+                settings.MappedPath = root;
+
+                break;
+            case "aria2":
+                settings.Aria2cDownloadPath = root;
+
+                break;
         }
     }
 
@@ -302,7 +329,13 @@ public class PosixLocalPathRegressionTests
         Type = DownloadType.Torrent,
         DownloadClient = DownloadClient.Aria2c,
         LocalPathOptions = LocalPathHelper.FlattenSingleFile | LocalPathHelper.StripIndexerPrefix,
-        RdFiles = JsonSerializer.Serialize(files.Select((path, index) => new DebridClientFile { Id = index + 1, Path = path, Selected = true, Bytes = 1024 }))
+        RdFiles = JsonSerializer.Serialize(files.Select((path, index) => new DebridClientFile
+        {
+            Id = index + 1,
+            Path = path,
+            Selected = true,
+            Bytes = 1024
+        }))
     };
 
     private static Download Download(Torrent torrent, String name)
@@ -316,7 +349,9 @@ public class PosixLocalPathRegressionTests
             Link = "https://example.invalid/" + Uri.EscapeDataString(name),
             Path = "https://example.invalid/restricted/" + Uri.EscapeDataString(name)
         };
+
         torrent.Downloads.Add(download);
+
         return download;
     }
 

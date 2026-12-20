@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -24,6 +23,7 @@ public static partial class DirectDownloadHelper
     ///     them reliably, so neither the host pick nor a mirror should land there.
     /// </summary>
     public const String HostBlacklistEnvVar = "DDL_HOST_BLACKLIST";
+
     public const String DefaultHostPreference = "rapidgator,nitroflare,ddownload,1fichier,katfile,fikper";
 
     private static readonly Dictionary<String, String> HostAliases = new(StringComparer.OrdinalIgnoreCase)
@@ -61,7 +61,14 @@ public static partial class DirectDownloadHelper
         try
         {
             using var stream = new MemoryStream(nzb);
-            using var reader = XmlReader.Create(stream, new() { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
+
+            using var reader = XmlReader.Create(stream,
+                                                new()
+                                                {
+                                                    DtdProcessing = DtdProcessing.Ignore,
+                                                    XmlResolver = null
+                                                });
+
             doc = XDocument.Load(reader);
         }
         catch (XmlException)
@@ -139,15 +146,16 @@ public static partial class DirectDownloadHelper
 
         var others = hosts.Skip(1).SelectMany(g => g).ToList();
 
-        return hosts[0].Select(link =>
-                       {
-                           var key = MirrorKey(link);
+        return hosts[0]
+               .Select(link =>
+               {
+                   var key = MirrorKey(link);
 
-                           var mirrors = key == null ? [] : others.Where(m => MirrorKey(m) == key).ToList();
+                   var mirrors = key == null ? [] : others.Where(m => MirrorKey(m) == key).ToList();
 
-                           return new DirectDownloadPart(link, mirrors);
-                       })
-                       .ToList();
+                   return new DirectDownloadPart(link, mirrors);
+               })
+               .ToList();
     }
 
     /// <summary>
@@ -248,11 +256,12 @@ public static partial class DirectDownloadHelper
 
     private static List<String> ExtractLinks(String text)
     {
-        return UrlRegex().Matches(text)
-                         .Select(m => m.Value.TrimEnd('.', ',', ')', ']', ';'))
-                         .Where(m => Uri.TryCreate(m, UriKind.Absolute, out _))
-                         .Distinct()
-                         .ToList();
+        return UrlRegex()
+               .Matches(text)
+               .Select(m => m.Value.TrimEnd('.', ',', ')', ']', ';'))
+               .Where(m => Uri.TryCreate(m, UriKind.Absolute, out _))
+               .Distinct()
+               .ToList();
     }
 
     /// <summary>
@@ -426,7 +435,10 @@ public static partial class DirectDownloadHelper
     /// </summary>
     public static IList<String> HostPreference(String? setting)
     {
-        var value = new[] { setting, Environment.GetEnvironmentVariable(HostPreferenceEnvVar) }.FirstOrDefault(v => !String.IsNullOrWhiteSpace(v))
+        var value = new[]
+                    {
+                        setting, Environment.GetEnvironmentVariable(HostPreferenceEnvVar)
+                    }.FirstOrDefault(v => !String.IsNullOrWhiteSpace(v))
                     ?? DefaultHostPreference;
 
         return value.Split([',', ';', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

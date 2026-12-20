@@ -68,6 +68,7 @@ public sealed class BezzadDownloaderResumeTest : IDisposable
                     halfway.TrySetResult();
                 }
             };
+
             first.DownloadComplete += (_, args) => firstDone.TrySetResult(args.Error);
 
             await first.Download();
@@ -80,6 +81,7 @@ public sealed class BezzadDownloaderResumeTest : IDisposable
 
             // Cancel waits for the download to stop, so the partial file is closed and no longer written to.
             var partialPath = filePath + ".download";
+
             await using (File.Open(partialPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
             }
@@ -121,6 +123,7 @@ public sealed class BezzadDownloaderResumeTest : IDisposable
             // so session download totals are not inflated by a resume.
             var counted = Interlocked.Read(ref secondBytesAdded);
             Assert.True(counted > 0, "The resumed download reported no new bytes.");
+
             Assert.True(counted <= _server.BodyBytesSent,
                         $"Resumed download reported {counted} new bytes but only {_server.BodyBytesSent} were fetched.");
         }
@@ -142,7 +145,7 @@ public sealed class BezzadDownloaderResumeTest : IDisposable
 
             var probe = new TcpListener(IPAddress.Loopback, 0);
             probe.Start();
-            var port = ((IPEndPoint) probe.LocalEndpoint).Port;
+            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
             probe.Stop();
 
             Url = $"http://127.0.0.1:{port}/file.bin";
@@ -214,8 +217,8 @@ public sealed class BezzadDownloaderResumeTest : IDisposable
                     // Write in small pieces so a client that stops reading is only charged for what it took.
                     for (var offset = start; offset <= end; offset += 64 * 1024)
                     {
-                        var count = (Int32) Math.Min(64 * 1024, end - offset + 1);
-                        await context.Response.OutputStream.WriteAsync(_payload.AsMemory((Int32) offset, count));
+                        var count = (Int32)Math.Min(64 * 1024, end - offset + 1);
+                        await context.Response.OutputStream.WriteAsync(_payload.AsMemory((Int32)offset, count));
                         Interlocked.Add(ref _bodyBytesSent, count);
                     }
                 }

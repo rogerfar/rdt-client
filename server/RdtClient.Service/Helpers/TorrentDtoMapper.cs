@@ -109,6 +109,7 @@ public static class TorrentDtoMapper
             LastError = download.LastError,
             RetryAttempts = DirectDownloadHelper.RetryAttempts(torrent.DownloadRetryAttempts, isDdl && DirectDownloadHelper.IsTemporaryError(download.LastError)),
             Host = isDdl && Uri.IsWellFormedUriString(download.Path, UriKind.Absolute) ? DirectDownloadHelper.HostOf(download.Path) : null,
+
             // Live figures while the download or its unpacking runs, else the size kept when it finished.
             BytesTotal = bytesTotal > 0 ? bytesTotal : download.Size ?? 0,
             BytesDone = bytesDone,
@@ -117,8 +118,8 @@ public static class TorrentDtoMapper
     }
 
     private static String GetStatusText(Torrent torrent,
-                                          Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats,
-                                          IPremiumizeProgressTracker? premiumizeProgressTracker)
+                                        Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats,
+                                        IPremiumizeProgressTracker? premiumizeProgressTracker)
     {
         if (!String.IsNullOrWhiteSpace(torrent.Error))
         {
@@ -197,14 +198,14 @@ public static class TorrentDtoMapper
 
             if (downloadingCount > 0)
             {
-                var progress = downloadingBytesTotal == 0 ? 0 : ((Double) downloadingBytesDone / downloadingBytesTotal) * 100;
+                var progress = downloadingBytesTotal == 0 ? 0 : ((Double)downloadingBytesDone / downloadingBytesTotal) * 100;
 
                 return $"Downloading file {downloadingCount + downloadedCount}/{torrent.Downloads.Count} ({progress:0.00}% - {FileSizeHelper.FormatSize(downloadingSpeed)}/s)";
             }
 
             if (unpackingCount > 0)
             {
-                var progress = unpackingBytesTotal == 0 ? 0 : ((Double) unpackingBytesDone / unpackingBytesTotal) * 100;
+                var progress = unpackingBytesTotal == 0 ? 0 : ((Double)unpackingBytesDone / unpackingBytesTotal) * 100;
 
                 return $"Extracting file {unpackingCount + unpackedCount}/{torrent.Downloads.Count} ({progress:0.00}%)";
             }

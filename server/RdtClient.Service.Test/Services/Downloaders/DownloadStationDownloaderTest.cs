@@ -501,7 +501,16 @@ public class DownloadStationDownloaderTest
     {
         var test = await ReconciliationTest.CreateAsync();
         test.Task.Title = "Film Test.mkv";
-        test.Task.Additional!.File = [new() { Filename = "Film_Test.mkv", Size = 7, SizeDownloaded = 7 }];
+
+        test.Task.Additional!.File =
+        [
+            new()
+            {
+                Filename = "Film_Test.mkv",
+                Size = 7,
+                SizeDownloaded = 7
+            }
+        ];
 
         await test.Downloader.Update();
 
@@ -528,21 +537,21 @@ public class DownloadStationDownloaderTest
 
             // Direct HTTP tasks can report the finalized name as the title without an additional.file array.
             var taskJson = $$"""
-                            {
-                              "id": "{{test.Mocks.Gid}}",
-                              "type": "{{type}}",
-                              "title": "{{Path.GetFileName(source)}}",
-                              "size": "7",
-                              "status": {{(Int32) DownloadStationTaskStatus.Finished}},
-                              "additional": {
-                                "detail": { "destination": "Media/Torrent Folder", "uri": "https://fake.url/dl?file=example" },
-                                "transfer": { "size_downloaded": "7" }
-                              }
-                            }
-                            """;
+                {
+                  "id": "{{test.Mocks.Gid}}",
+                  "type": "{{type}}",
+                  "title": "{{Path.GetFileName(source)}}",
+                  "size": "7",
+                  "status": {{(Int32)DownloadStationTaskStatus.Finished}},
+                  "additional": {
+                    "detail": { "destination": "Media/Torrent Folder", "uri": "https://fake.url/dl?file=example" },
+                    "transfer": { "size_downloaded": "7" }
+                  }
+                }
+                """;
+
             var listedTask = JsonSerializer.Deserialize<DownloadStationTask>(taskJson, JsonSerializerOptions.Web)!;
-            var listing = JsonSerializer.Deserialize<DownloadStationTaskListResponse>(
-                $$"""{"total":1,"offset":0,"task":[{{taskJson}}]}""", JsonSerializerOptions.Web)!;
+            var listing = JsonSerializer.Deserialize<DownloadStationTaskListResponse>($$"""{"total":1,"offset":0,"task":[{{taskJson}}]}""", JsonSerializerOptions.Web)!;
             test.Mocks.TaskEndpointMock.Setup(t => t.GetInfoAsync(test.Mocks.Gid)).ReturnsAsync(listedTask);
             test.Mocks.TaskEndpointMock.Setup(t => t.ListAsync()).ReturnsAsync(listing);
 
@@ -594,31 +603,96 @@ public class DownloadStationDownloaderTest
 
         switch (scenario)
         {
-            case "size": test.Task.Size = 8; break;
-            case "unknown size": test.Task.Size = 0; break;
-            case "missing": test.FileSystem.File.Delete(test.Source); break;
-            case "missing destination": test.Task.Additional!.Detail!.Destination = null; break;
-            case "wrong destination": test.Task.Additional!.Detail!.Destination = "Media/Other"; break;
-            case "wrong gid": test.Task.Id = "another-task"; break;
-            case "wrong uri": test.Task.Additional!.Detail!.Uri = "https://fake.url/another"; break;
-            case "missing uri": test.Task.Additional!.Detail!.Uri = null; break;
+            case "size":
+                test.Task.Size = 8;
+
+                break;
+            case "unknown size":
+                test.Task.Size = 0;
+
+                break;
+            case "missing":
+                test.FileSystem.File.Delete(test.Source);
+
+                break;
+            case "missing destination":
+                test.Task.Additional!.Detail!.Destination = null;
+
+                break;
+            case "wrong destination":
+                test.Task.Additional!.Detail!.Destination = "Media/Other";
+
+                break;
+            case "wrong gid":
+                test.Task.Id = "another-task";
+
+                break;
+            case "wrong uri":
+                test.Task.Additional!.Detail!.Uri = "https://fake.url/another";
+
+                break;
+            case "missing uri":
+                test.Task.Additional!.Detail!.Uri = null;
+
+                break;
             case "conflicting names":
-                test.Task.Additional!.File = [new() { Filename = "Other.mkv", Size = 7, SizeDownloaded = 7 }];
+                test.Task.Additional!.File =
+                [
+                    new()
+                    {
+                        Filename = "Other.mkv",
+                        Size = 7,
+                        SizeDownloaded = 7
+                    }
+                ];
+
                 break;
             case "multiple file entries":
                 test.Task.Additional!.File =
                 [
-                    new() { Filename = "Film_Test.mkv", Size = 7, SizeDownloaded = 7 },
-                    new() { Filename = "Other.mkv", Size = 7, SizeDownloaded = 7 }
+                    new()
+                    {
+                        Filename = "Film_Test.mkv",
+                        Size = 7,
+                        SizeDownloaded = 7
+                    },
+                    new()
+                    {
+                        Filename = "Other.mkv",
+                        Size = 7,
+                        SizeDownloaded = 7
+                    }
                 ];
+
                 break;
             case "inconsistent file size":
-                test.Task.Additional!.File = [new() { Filename = "Film_Test.mkv", Size = 7, SizeDownloaded = 6 }];
+                test.Task.Additional!.File =
+                [
+                    new()
+                    {
+                        Filename = "Film_Test.mkv",
+                        Size = 7,
+                        SizeDownloaded = 6
+                    }
+                ];
+
                 break;
-            case "missing title": test.Task.Title = null; break;
-            case "unrelated title": test.Task.Title = "Other.mkv"; break;
-            case "symlink": test.FileSystem.File.SetAttributes(test.Source, FileAttributes.ReparsePoint); break;
-            case "directory symlink": test.FileSystem.File.SetAttributes(test.Folder, FileAttributes.Directory | FileAttributes.ReparsePoint); break;
+            case "missing title":
+                test.Task.Title = null;
+
+                break;
+            case "unrelated title":
+                test.Task.Title = "Other.mkv";
+
+                break;
+            case "symlink":
+                test.FileSystem.File.SetAttributes(test.Source, FileAttributes.ReparsePoint);
+
+                break;
+            case "directory symlink":
+                test.FileSystem.File.SetAttributes(test.Folder, FileAttributes.Directory | FileAttributes.ReparsePoint);
+
+                break;
         }
 
         await test.Downloader.Update();
@@ -659,7 +733,12 @@ public class DownloadStationDownloaderTest
         var test = await ReconciliationTest.CreateAsync();
         test.Task.Type = "https";
         test.Task.Status = status;
-        test.Task.Additional!.Transfer = new() { SizeDownloaded = transferred };
+
+        test.Task.Additional!.Transfer = new()
+        {
+            SizeDownloaded = transferred
+        };
+
         var progress = new List<DownloadProgressEventArgs>();
         test.Downloader.DownloadProgress += (_, args) => progress.Add(args);
 
@@ -721,11 +800,20 @@ public class DownloadStationDownloaderTest
         }
         else
         {
-            test.Mocks.TaskEndpointMock.Setup(t => t.ListAsync()).ReturnsAsync(new DownloadStationTaskListResponse
-            {
-                Total = scenario == "incomplete list" ? 2 : 1,
-                Task = scenario == "incomplete list" ? [test.Task] : [new() { Id = test.Task.Id }]
-            });
+            test.Mocks.TaskEndpointMock.Setup(t => t.ListAsync())
+                .ReturnsAsync(new DownloadStationTaskListResponse
+                {
+                    Total = scenario == "incomplete list" ? 2 : 1,
+                    Task = scenario == "incomplete list"
+                        ? [test.Task]
+                        :
+                        [
+                            new()
+                            {
+                                Id = test.Task.Id
+                            }
+                        ]
+                });
         }
 
         await test.Downloader.Update();
@@ -747,8 +835,23 @@ public class DownloadStationDownloaderTest
         first.FileSystem.AddFile(first.Source, new("content"));
         second.Task.Type = "https";
         second.Task.Title = "Film[2026].mkv";
-        second.Task.Additional!.File = [new() { Filename = "Film_2026_.mkv", Size = 7, SizeDownloaded = 7 }];
-        var listing = new DownloadStationTaskListResponse { Total = 2, Task = [first.Task, second.Task] };
+
+        second.Task.Additional!.File =
+        [
+            new()
+            {
+                Filename = "Film_2026_.mkv",
+                Size = 7,
+                SizeDownloaded = 7
+            }
+        ];
+
+        var listing = new DownloadStationTaskListResponse
+        {
+            Total = 2,
+            Task = [first.Task, second.Task]
+        };
+
         var response = new TaskCompletionSource<DownloadStationTaskListResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
         first.Mocks.TaskEndpointMock.Setup(t => t.ListAsync()).Returns(response.Task);
         second.Mocks.TaskEndpointMock.Setup(t => t.ListAsync()).ReturnsAsync(listing);
@@ -775,11 +878,17 @@ public class DownloadStationDownloaderTest
 
         if (appearsDuringVerification)
         {
-            test.Mocks.TaskEndpointMock.Setup(t => t.ListAsync()).ReturnsAsync(() =>
-            {
-                test.FileSystem.AddFile(test.Target, new("existing"));
-                return new DownloadStationTaskListResponse { Total = 1, Task = [test.Task] };
-            });
+            test.Mocks.TaskEndpointMock.Setup(t => t.ListAsync())
+                .ReturnsAsync(() =>
+                {
+                    test.FileSystem.AddFile(test.Target, new("existing"));
+
+                    return new()
+                    {
+                        Total = 1,
+                        Task = [test.Task]
+                    };
+                });
         }
         else
         {
@@ -789,6 +898,7 @@ public class DownloadStationDownloaderTest
         await test.Downloader.Update();
 
         var completion = Assert.Single(test.Completions);
+
         if (appearsDuringVerification)
         {
             Assert.Contains("occupied", completion.Error!);
@@ -817,21 +927,24 @@ public class DownloadStationDownloaderTest
         var test = new ReconciliationTest();
         var file = new Mock<IFile>();
         file.Setup(f => f.Exists(It.IsAny<String>())).Returns((String path) => test.FileSystem.File.Exists(path));
-        file.Setup(f => f.Move(test.Source, test.Target, false)).Callback(() =>
-        {
-            if (targetRace)
-            {
-                test.FileSystem.AddFile(test.Target, new("existing"));
-                test.FileSystem.File.Move(test.Source, test.Target, overwrite: false);
-            }
 
-            if (permissionDenied)
+        file.Setup(f => f.Move(test.Source, test.Target, false))
+            .Callback(() =>
             {
-                throw new UnauthorizedAccessException();
-            }
+                if (targetRace)
+                {
+                    test.FileSystem.AddFile(test.Target, new("existing"));
+                    test.FileSystem.File.Move(test.Source, test.Target, overwrite: false);
+                }
 
-            throw new IOException();
-        });
+                if (permissionDenied)
+                {
+                    throw new UnauthorizedAccessException();
+                }
+
+                throw new IOException();
+            });
+
         var fileSystem = new Mock<IFileSystem>();
         fileSystem.SetupGet(f => f.File).Returns(file.Object);
         fileSystem.SetupGet(f => f.Path).Returns(test.FileSystem.Path);
@@ -847,6 +960,7 @@ public class DownloadStationDownloaderTest
         Assert.Contains(permissionDenied ? "Permission denied" : "without overwriting", Assert.Single(test.Completions).Error!);
         Assert.Equal("content", test.FileSystem.File.ReadAllText(test.Source));
         Assert.Equal(targetRace, test.FileSystem.File.Exists(test.Target));
+
         if (targetRace)
         {
             Assert.Equal("existing", test.FileSystem.File.ReadAllText(test.Target));
@@ -899,8 +1013,10 @@ public class DownloadStationDownloaderTest
         private const String Url = "https://fake.url/dl?file=example";
         private const String RemoteFolder = "Media/Torrent Folder";
 
-        public ReconciliationTest(String original = "Film Test.mkv", String reported = "Film_Test.mkv",
-                                  String gid = "123456", MockFileSystem? fileSystem = null)
+        public ReconciliationTest(String original = "Film Test.mkv",
+                                  String reported = "Film_Test.mkv",
+                                  String gid = "123456",
+                                  MockFileSystem? fileSystem = null)
         {
             Mocks = new(gid);
             FileSystem = fileSystem ?? new();
@@ -908,6 +1024,7 @@ public class DownloadStationDownloaderTest
             Target = FileSystem.Path.Combine(Folder, original);
             Source = FileSystem.Path.Combine(Folder, reported);
             FileSystem.Directory.CreateDirectory(Folder);
+
             Task = new()
             {
                 Id = gid,
@@ -915,8 +1032,16 @@ public class DownloadStationDownloaderTest
                 Title = reported,
                 Status = DownloadStationTaskStatus.Finished,
                 Size = 7,
-                Additional = new() { Detail = new() { Destination = RemoteFolder, Uri = Url } }
+                Additional = new()
+                {
+                    Detail = new()
+                    {
+                        Destination = RemoteFolder,
+                        Uri = Url
+                    }
+                }
             };
+
             Mocks.TaskEndpointMock.Setup(t => t.GetInfoAsync(gid)).ReturnsAsync(Task);
             Downloader = CreateDownloader(FileSystem);
         }
@@ -942,20 +1067,37 @@ public class DownloadStationDownloaderTest
         public async Task Start(DownloadStationDownloader downloader)
         {
             Mocks.TaskEndpointMock.Setup(t => t.ListAsync()).ReturnsAsync(new DownloadStationTaskListResponse());
+
             Mocks.TaskEndpointMock.Setup(t => t.CreateAsync(It.IsAny<DownloadStationTaskCreateRequest>()))
-                 .ReturnsAsync(new DownloadStationTaskCreateResponse { TaskId = [Mocks.Gid] });
+                 .ReturnsAsync(new DownloadStationTaskCreateResponse
+                 {
+                     TaskId = [Mocks.Gid]
+                 });
+
             Assert.Equal(Mocks.Gid, await downloader.Download());
             Mocks.TaskEndpointMock.Invocations.Clear();
+
             Mocks.TaskEndpointMock.Setup(t => t.ListAsync())
-                 .ReturnsAsync(new DownloadStationTaskListResponse { Total = 1, Task = [Task] });
+                 .ReturnsAsync(new DownloadStationTaskListResponse
+                 {
+                     Total = 1,
+                     Task = [Task]
+                 });
         }
 
         public DownloadStationDownloader CreateDownloader(IFileSystem fileSystem, String? target = null, String? gid = null)
         {
-            var downloader = new DownloadStationDownloader(gid, Url, $"/{RemoteFolder}/{FileSystem.Path.GetFileName(Target)}",
-                                                           target ?? Target, "download-path", Mocks.SynologyClientMock.Object,
-                                                           new FakeDelayProvider(), fileSystem);
+            var downloader = new DownloadStationDownloader(gid,
+                                                           Url,
+                                                           $"/{RemoteFolder}/{FileSystem.Path.GetFileName(Target)}",
+                                                           target ?? Target,
+                                                           "download-path",
+                                                           Mocks.SynologyClientMock.Object,
+                                                           new FakeDelayProvider(),
+                                                           fileSystem);
+
             downloader.DownloadComplete += (_, args) => Completions.Add(args);
+
             return downloader;
         }
     }

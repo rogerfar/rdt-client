@@ -17,7 +17,12 @@
   @if (hasLinks) {
     <div class="field ddl-actions">
       <div class="control">
-        <a class="button is-primary" [routerLink]="['/add']" [queryParams]="{ type: 'ddl' }" [fragment]="'links=' + links">
+        <a
+          class="button is-primary"
+          [routerLink]="['/add']"
+          [queryParams]="{ type: 'ddl' }"
+          [fragment]="'links=' + links"
+        >
           Download these links
         </a>
       </div>

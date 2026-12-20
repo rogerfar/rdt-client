@@ -60,9 +60,7 @@ export class DownloadStatusPipe implements PipeTransform {
         const max = value.retryAttempts || retryAttempts;
         const attempt = max ? ` (${value.retryCount}/${max})` : ` (retry ${value.retryCount})`;
 
-        return value.lastError
-          ? `Retrying at ${time}${attempt} · ${value.lastError}`
-          : `Retrying at ${time}${attempt}`;
+        return value.lastError ? `Retrying at ${time}${attempt} · ${value.lastError}` : `Retrying at ${time}${attempt}`;
       }
 
       return value.lastError ? `Download queued · last error: ${value.lastError}` : 'Download queued';

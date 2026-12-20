@@ -200,7 +200,14 @@ export class AddNewTorrentComponent implements OnInit {
     this.ddlHosts = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
 
     const file = links
-      .map((url) => decodeURIComponent(url.pathname.split('/').filter((s) => s).pop() ?? '').replace(/\.html?$/i, ''))
+      .map((url) =>
+        decodeURIComponent(
+          url.pathname
+            .split('/')
+            .filter((s) => s)
+            .pop() ?? '',
+        ).replace(/\.html?$/i, ''),
+      )
       .find((name) => name.includes('.'));
     const part = /\.part0*\d+\.rar$/i;
     this.ddlNameGuess = file == null ? null : part.test(file) ? file.replace(part, '') : file.replace(/\.[^.]+$/, '');

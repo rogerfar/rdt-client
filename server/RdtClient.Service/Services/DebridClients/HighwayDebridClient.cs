@@ -534,7 +534,7 @@ public class HighwayDebridClient(
                 throw new($"The HIGHWAY token does not belong to a high-way.me account ({error}). {message}");
             }
 
-            throw new($"HIGHWAY request failed ({(Int32) response.StatusCode} {error}): {message ?? body}");
+            throw new($"HIGHWAY request failed ({(Int32)response.StatusCode} {error}): {message ?? body}");
         }
 
         if (String.IsNullOrWhiteSpace(body))

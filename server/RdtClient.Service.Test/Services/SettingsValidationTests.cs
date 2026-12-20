@@ -15,7 +15,10 @@ namespace RdtClient.Service.Test.Services;
 public class SettingsValidationTests : IAsyncLifetime
 {
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
-    private readonly DbSettingsDownloadClient _previousDownloadClient = JsonSerializer.Deserialize<DbSettingsDownloadClient>(JsonSerializer.Serialize(SettingData.Get.DownloadClient))!;
+
+    private readonly DbSettingsDownloadClient _previousDownloadClient =
+        JsonSerializer.Deserialize<DbSettingsDownloadClient>(JsonSerializer.Serialize(SettingData.Get.DownloadClient))!;
+
     private readonly Int32 _previousDownloadLimit = SettingData.Get.General.DownloadLimit;
     private ServiceProvider _provider = null!;
     private Settings _settings = null!;
@@ -27,10 +30,11 @@ public class SettingsValidationTests : IAsyncLifetime
         services.AddDbContext<DataContext>(options => options.UseSqlite(_connection));
         services.AddScoped(provider => new SettingData(provider.GetRequiredService<DataContext>(), NullLogger<SettingData>.Instance));
         _provider = services.BuildServiceProvider();
-        _settings = new Settings(_provider.GetRequiredService<IServiceScopeFactory>());
+        _settings = new(_provider.GetRequiredService<IServiceScopeFactory>());
         using var scope = _provider.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<DataContext>();
         await context.Database.EnsureCreatedAsync();
+
         context.Settings.AddRange(new Dictionary<String, String?>
         {
             ["DownloadClient:DownloadPath"] = "/data/downloads",
@@ -40,7 +44,12 @@ public class SettingsValidationTests : IAsyncLifetime
             ["DownloadClient:CreateSubfolderForSingleFile"] = "True",
             ["DownloadClient:StripIndexerPrefix"] = "False",
             ["General:DownloadLimit"] = "2"
-        }.Select(pair => new Setting { SettingId = pair.Key, Value = pair.Value }));
+        }.Select(pair => new Setting
+        {
+            SettingId = pair.Key,
+            Value = pair.Value
+        }));
+
         await context.SaveChangesAsync();
         await scope.ServiceProvider.GetRequiredService<SettingData>().ResetCache();
     }
@@ -57,12 +66,29 @@ public class SettingsValidationTests : IAsyncLifetime
     public async Task Update_InvalidPathRejectsEntireBatchBeforeAnyDatabaseOrCacheChange()
     {
         var before = await ReadRows();
+
         var updates = new List<SettingProperty>
         {
-            new() { Key = "General:DownloadLimit", Value = 9 },
-            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = false },
-            new() { Key = "DownloadClient:DownloadPath", Value = @"C:\ValidDownloads" },
-            new() { Key = "DownloadClient:MappedPath", Value = @"C:\RdtClient-PathTest\test-downloadsC:\Downloads" }
+            new()
+            {
+                Key = "General:DownloadLimit",
+                Value = 9
+            },
+            new()
+            {
+                Key = "DownloadClient:CreateSubfolderForSingleFile",
+                Value = false
+            },
+            new()
+            {
+                Key = "DownloadClient:DownloadPath",
+                Value = @"C:\ValidDownloads"
+            },
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = @"C:\RdtClient-PathTest\test-downloadsC:\Downloads"
+            }
         };
 
         var exception = await Assert.ThrowsAsync<ValidationException>(() => _settings.Update(updates));
@@ -91,11 +117,31 @@ public class SettingsValidationTests : IAsyncLifetime
     {
         await _settings.Update(new List<SettingProperty>
         {
-            new() { Key = "DownloadClient:DownloadPath", Value = @"C:\RDT Downloads" },
-            new() { Key = "DownloadClient:MappedPath", Value = "" },
-            new() { Key = "DownloadClient:Aria2cDownloadPath", Value = "/remote/downloads" },
-            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = JsonSerializer.Deserialize<JsonElement>("false") },
-            new() { Key = "General:DownloadLimit", Value = 3 }
+            new()
+            {
+                Key = "DownloadClient:DownloadPath",
+                Value = @"C:\RDT Downloads"
+            },
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = ""
+            },
+            new()
+            {
+                Key = "DownloadClient:Aria2cDownloadPath",
+                Value = "/remote/downloads"
+            },
+            new()
+            {
+                Key = "DownloadClient:CreateSubfolderForSingleFile",
+                Value = JsonSerializer.Deserialize<JsonElement>("false")
+            },
+            new()
+            {
+                Key = "General:DownloadLimit",
+                Value = 3
+            }
         });
 
         var rows = await ReadRows();
@@ -135,12 +181,20 @@ public class SettingsValidationTests : IAsyncLifetime
         var key = "DownloadClient:" + name;
 
         var exception = await Assert.ThrowsAsync<ValidationException>(() => batch
-            ? _settings.Update(new List<SettingProperty>
-            {
-                new() { Key = "General:DownloadLimit", Value = 9 },
-                new() { Key = key, Value = null }
-            })
-            : _settings.Update(key, null));
+                                                                          ? _settings.Update(new List<SettingProperty>
+                                                                          {
+                                                                              new()
+                                                                              {
+                                                                                  Key = "General:DownloadLimit",
+                                                                                  Value = 9
+                                                                              },
+                                                                              new()
+                                                                              {
+                                                                                  Key = key,
+                                                                                  Value = null
+                                                                              }
+                                                                          })
+                                                                          : _settings.Update(key, null));
 
         Assert.StartsWith("Download path:", exception.Message);
         Assert.Equal(before, await ReadRows());
@@ -159,17 +213,35 @@ public class SettingsValidationTests : IAsyncLifetime
         // The first null resets the value to false/Bezzad. A later duplicate cannot mask it.
         await Assert.ThrowsAsync<ValidationException>(() => _settings.Update(new List<SettingProperty>
         {
-            new() { Key = key, Value = null },
-            new() { Key = key, Value = unchanged }
+            new()
+            {
+                Key = key,
+                Value = null
+            },
+            new()
+            {
+                Key = key,
+                Value = unchanged
+            }
         }));
+
         Assert.Equal(before, await ReadRows());
 
         // Reversing the entries keeps the legacy layout, just as SettingData.Update does.
         await _settings.Update(new List<SettingProperty>
         {
-            new() { Key = key, Value = unchanged },
-            new() { Key = key, Value = null }
+            new()
+            {
+                Key = key,
+                Value = unchanged
+            },
+            new()
+            {
+                Key = key,
+                Value = null
+            }
         });
+
         Assert.Equal(unchanged, (await ReadRows())[key]);
         Assert.Equal("legacy-downloads", _settings.Current.DownloadClient.DownloadPath);
         Assert.Equal(name == "Client" ? DownloadClient.Symlink : DownloadClient.Aria2c, _settings.Current.DownloadClient.Client);
@@ -183,12 +255,36 @@ public class SettingsValidationTests : IAsyncLifetime
 
         await _settings.Update(new List<SettingProperty>
         {
-            new() { Key = "DownloadClient:DownloadPath", Value = @"C:\Downloads" },
-            new() { Key = "DownloadClient:MappedPath", Value = null },
-            new() { Key = "DownloadClient:Aria2cDownloadPath", Value = null },
-            new() { Key = "DownloadClient:Client", Value = null },
-            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = null },
-            new() { Key = "DownloadClient:StripIndexerPrefix", Value = null }
+            new()
+            {
+                Key = "DownloadClient:DownloadPath",
+                Value = @"C:\Downloads"
+            },
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = null
+            },
+            new()
+            {
+                Key = "DownloadClient:Aria2cDownloadPath",
+                Value = null
+            },
+            new()
+            {
+                Key = "DownloadClient:Client",
+                Value = null
+            },
+            new()
+            {
+                Key = "DownloadClient:CreateSubfolderForSingleFile",
+                Value = null
+            },
+            new()
+            {
+                Key = "DownloadClient:StripIndexerPrefix",
+                Value = null
+            }
         });
 
         var rows = await ReadRows();
@@ -210,8 +306,16 @@ public class SettingsValidationTests : IAsyncLifetime
 
         await _settings.Update(new List<SettingProperty>
         {
-            new() { Key = "DownloadClient:StripIndexerPrefix", Value = null },
-            new() { Key = "DownloadClient:DownloadPath", Value = "legacy-downloads" }
+            new()
+            {
+                Key = "DownloadClient:StripIndexerPrefix",
+                Value = null
+            },
+            new()
+            {
+                Key = "DownloadClient:DownloadPath",
+                Value = "legacy-downloads"
+            }
         });
 
         Assert.Null((await ReadRows())["DownloadClient:StripIndexerPrefix"]);
@@ -225,9 +329,21 @@ public class SettingsValidationTests : IAsyncLifetime
     {
         await _settings.Update(new List<SettingProperty>
         {
-            new() { Key = "DownloadClient:Client", Value = DownloadClient.Symlink },
-            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = null },
-            new() { Key = "DownloadClient:DownloadPath", Value = "legacy-downloads" }
+            new()
+            {
+                Key = "DownloadClient:Client",
+                Value = DownloadClient.Symlink
+            },
+            new()
+            {
+                Key = "DownloadClient:CreateSubfolderForSingleFile",
+                Value = null
+            },
+            new()
+            {
+                Key = "DownloadClient:DownloadPath",
+                Value = "legacy-downloads"
+            }
         });
 
         Assert.Null((await ReadRows())["DownloadClient:CreateSubfolderForSingleFile"]);
@@ -253,12 +369,29 @@ public class SettingsValidationTests : IAsyncLifetime
     private Task UseLegacyRelativeRoot(String settingToReset)
     {
         var resetClient = settingToReset == "Client";
+
         return _settings.Update(new List<SettingProperty>
         {
-            new() { Key = "DownloadClient:Client", Value = resetClient ? DownloadClient.Symlink : DownloadClient.Aria2c },
-            new() { Key = "DownloadClient:CreateSubfolderForSingleFile", Value = !resetClient },
-            new() { Key = "DownloadClient:DownloadPath", Value = "legacy-downloads" },
-            new() { Key = "DownloadClient:MappedPath", Value = null }
+            new()
+            {
+                Key = "DownloadClient:Client",
+                Value = resetClient ? DownloadClient.Symlink : DownloadClient.Aria2c
+            },
+            new()
+            {
+                Key = "DownloadClient:CreateSubfolderForSingleFile",
+                Value = !resetClient
+            },
+            new()
+            {
+                Key = "DownloadClient:DownloadPath",
+                Value = "legacy-downloads"
+            },
+            new()
+            {
+                Key = "DownloadClient:MappedPath",
+                Value = null
+            }
         });
     }
 
@@ -266,6 +399,7 @@ public class SettingsValidationTests : IAsyncLifetime
     {
         using var scope = _provider.CreateScope();
         var rows = await scope.ServiceProvider.GetRequiredService<DataContext>().Settings.AsNoTracking().ToListAsync();
-        return new SortedDictionary<String, String?>(rows.ToDictionary(row => row.SettingId, row => row.Value));
+
+        return new(rows.ToDictionary(row => row.SettingId, row => row.Value));
     }
 }

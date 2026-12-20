@@ -59,8 +59,8 @@ public class ManagedLocalPathsIntegrationTests
         var ownedFile = LocalPathHelper.GetFilePath(fixture.Plan, fixture.Download.DownloadId);
         var siblingFile = Path.Combine(fixture.Plan.DownloadRoot, "Other.Episode.mkv");
         LocalPathHelper.PrepareFile(fixture.Plan, fixture.Download.DownloadId, fixture.FileSystem);
-        fixture.FileSystem.AddFile(ownedFile, new MockFileData("owned"));
-        fixture.FileSystem.AddFile(siblingFile, new MockFileData("unrelated"));
+        fixture.FileSystem.AddFile(ownedFile, new("owned"));
+        fixture.FileSystem.AddFile(siblingFile, new("unrelated"));
 
         await fixture.Service.Delete(fixture.Torrent.TorrentId, true, false, true);
 
@@ -76,7 +76,7 @@ public class ManagedLocalPathsIntegrationTests
         var fixture = CreateFixture();
         var ownedFile = LocalPathHelper.GetFilePath(fixture.Plan, fixture.Download.DownloadId);
         LocalPathHelper.PrepareFile(fixture.Plan, fixture.Download.DownloadId, fixture.FileSystem);
-        fixture.FileSystem.AddFile(ownedFile, new MockFileData("do not delete"));
+        fixture.FileSystem.AddFile(ownedFile, new("do not delete"));
         fixture.FileSystem.File.WriteAllText(ownedFile + LocalPathHelper.OwnerSuffix, Guid.NewGuid().ToString("N"));
         var savedPlan = fixture.Torrent.LocalPathPlan;
 
@@ -95,8 +95,8 @@ public class ManagedLocalPathsIntegrationTests
         var ownedFile = LocalPathHelper.GetFilePath(fixture.Plan, fixture.Download.DownloadId);
         var siblingFile = Path.Combine(fixture.Plan.DownloadRoot, "Other.Episode.mkv");
         LocalPathHelper.PrepareFile(fixture.Plan, fixture.Download.DownloadId, fixture.FileSystem);
-        fixture.FileSystem.AddFile(ownedFile, new MockFileData("incomplete"));
-        fixture.FileSystem.AddFile(siblingFile, new MockFileData("unrelated"));
+        fixture.FileSystem.AddFile(ownedFile, new("incomplete"));
+        fixture.FileSystem.AddFile(siblingFile, new("unrelated"));
         fixture.Settings.Current.DownloadClient.DownloadPath = Path.Combine(Path.GetTempPath(), "changed-root");
         var savedPlan = fixture.Torrent.LocalPathPlan;
 
@@ -113,8 +113,8 @@ public class ManagedLocalPathsIntegrationTests
     {
         var fixture = CreateFixture();
         var ownedFile = LocalPathHelper.GetFilePath(fixture.Plan, fixture.Download.DownloadId);
-        fixture.FileSystem.AddFile(ownedFile, new MockFileData("owned"));
-        fixture.FileSystem.AddFile(Path.Combine(fixture.Plan.DownloadRoot, "Other.Episode.mkv"), new MockFileData("unrelated"));
+        fixture.FileSystem.AddFile(ownedFile, new("owned"));
+        fixture.FileSystem.AddFile(Path.Combine(fixture.Plan.DownloadRoot, "Other.Episode.mkv"), new("unrelated"));
         fixture.Settings.Current.General.RunOnTorrentCompleteFileName = "postprocess";
         fixture.Settings.Current.General.RunOnTorrentCompleteArguments = "%F %D %R";
         fixture.Settings.Current.DownloadClient.DownloadPath = Path.Combine(Path.GetTempPath(), "changed-root");
@@ -130,6 +130,7 @@ public class ManagedLocalPathsIntegrationTests
     {
         var fixture = CreateFixture();
         var persistedPlan = fixture.Torrent.LocalPathPlan;
+
         var staleTorrent = new Torrent
         {
             TorrentId = fixture.Torrent.TorrentId,
@@ -141,6 +142,7 @@ public class ManagedLocalPathsIntegrationTests
             RdFiles = fixture.Torrent.RdFiles,
             Downloads = [fixture.Download]
         };
+
         fixture.Settings.Current.DownloadClient.DownloadPath = Path.Combine(Path.GetTempPath(), "changed-root");
 
         await fixture.Service.PrepareLocalPath(staleTorrent, fixture.Download);
@@ -154,6 +156,7 @@ public class ManagedLocalPathsIntegrationTests
     {
         var fixture = CreateFixture();
         fixture.Torrent.LocalPathPlan = null;
+
         fixture.Mocks.TorrentDataMock.Setup(m => m.UpdateLocalPathPlan(It.IsAny<Guid>(), It.IsAny<String>()))
                .ThrowsAsync(new InvalidOperationException("Database write failed"));
 
@@ -168,10 +171,15 @@ public class ManagedLocalPathsIntegrationTests
     {
         var fixture = CreateFixture();
         fixture.Torrent.LocalPathPlan = null;
+
         var existingFile = Path.Combine(fixture.Settings.Current.DownloadClient.DownloadPath,
-                                        fixture.Torrent.Category!, fixture.Torrent.RdName!, fixture.Download.FileName!);
+                                        fixture.Torrent.Category!,
+                                        fixture.Torrent.RdName!,
+                                        fixture.Download.FileName!);
+
         Directory.CreateDirectory(Path.GetDirectoryName(existingFile)!);
         await File.WriteAllTextAsync(existingFile, "another job's file");
+
         try
         {
             await fixture.Service.Delete(fixture.Torrent.TorrentId, true, false, true);
@@ -190,10 +198,15 @@ public class ManagedLocalPathsIntegrationTests
     {
         var fixture = CreateFixture();
         fixture.Torrent.LocalPathPlan = null;
+
         var existingFile = Path.Combine(fixture.Settings.Current.DownloadClient.DownloadPath,
-                                        fixture.Torrent.Category!, fixture.Torrent.RdName!, fixture.Download.FileName!);
+                                        fixture.Torrent.Category!,
+                                        fixture.Torrent.RdName!,
+                                        fixture.Download.FileName!);
+
         Directory.CreateDirectory(Path.GetDirectoryName(existingFile)!);
         await File.WriteAllTextAsync(existingFile, "another job's file");
+
         try
         {
             await fixture.Service.RetryDownload(fixture.Download.DownloadId);
@@ -214,7 +227,16 @@ public class ManagedLocalPathsIntegrationTests
         fixture.Torrent.LocalPathPlan = null;
         fixture.Download.FileName = "Archive.zip";
         fixture.Download.Link = "https://example.invalid/Archive.zip";
-        fixture.Torrent.RdFiles = JsonSerializer.Serialize(new[] { new DebridClientFile { Path = "Archive.zip", Bytes = 100, Selected = true } });
+
+        fixture.Torrent.RdFiles = JsonSerializer.Serialize(new[]
+        {
+            new DebridClientFile
+            {
+                Path = "Archive.zip",
+                Bytes = 100,
+                Selected = true
+            }
+        });
 
         await fixture.Service.PrepareLocalPath(fixture.Torrent, fixture.Download);
 
@@ -228,8 +250,15 @@ public class ManagedLocalPathsIntegrationTests
     {
         var runnerState = new TorrentRunnerState();
         var torrentsMock = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, fixture.Settings, runnerState);
-        torrentsMock.Setup(m => m.Get()).ReturnsAsync(new List<Torrent> { fixture.Torrent });
+
+        torrentsMock.Setup(m => m.Get())
+                    .ReturnsAsync(new List<Torrent>
+                    {
+                        fixture.Torrent
+                    });
+
         torrentsMock.Setup(m => m.GetByHash(fixture.Torrent.Hash)).ReturnsAsync(fixture.Torrent);
+
         return new(Mock.Of<ILogger<QBittorrent>>(), fixture.Settings, null!, torrentsMock.Object, null!, runnerState, new PremiumizeProgressTracker());
     }
 
@@ -251,8 +280,17 @@ public class ManagedLocalPathsIntegrationTests
             Type = DownloadType.Torrent,
             DownloadClient = RdtDownloaderKind.Aria2c,
             ClientKind = Provider.AllDebrid,
-            RdFiles = JsonSerializer.Serialize(new[] { new DebridClientFile { Path = "Episode.mkv", Bytes = 100, Selected = true } })
+            RdFiles = JsonSerializer.Serialize(new[]
+            {
+                new DebridClientFile
+                {
+                    Path = "Episode.mkv",
+                    Bytes = 100,
+                    Selected = true
+                }
+            })
         };
+
         var download = new Download
         {
             DownloadId = Guid.NewGuid(),
@@ -262,6 +300,7 @@ public class ManagedLocalPathsIntegrationTests
             Path = "https://example.invalid/download",
             Link = "https://example.invalid/Episode.mkv"
         };
+
         torrent.Downloads.Add(download);
         var fileSystem = new MockFileSystem();
         var plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, settings.Current.DownloadClient, [], fileSystem)!;
@@ -270,26 +309,47 @@ public class ManagedLocalPathsIntegrationTests
 
         var mocks = new Mocks();
         mocks.TorrentDataMock.Setup(m => m.GetById(torrent.TorrentId)).ReturnsAsync(torrent);
-        mocks.TorrentDataMock.Setup(m => m.Get()).ReturnsAsync(new List<Torrent> { torrent });
+
+        mocks.TorrentDataMock.Setup(m => m.Get())
+             .ReturnsAsync(new List<Torrent>
+             {
+                 torrent
+             });
+
         mocks.DownloadsMock.Setup(m => m.GetById(download.DownloadId)).ReturnsAsync(download);
-        mocks.DownloadsMock.Setup(m => m.GetForTorrent(torrent.TorrentId)).ReturnsAsync(new List<Download> { download });
+
+        mocks.DownloadsMock.Setup(m => m.GetForTorrent(torrent.TorrentId))
+             .ReturnsAsync(new List<Download>
+             {
+                 download
+             });
+
         mocks.ProcessMock.Setup(m => m.WaitForExit(It.IsAny<Int32>())).Returns(true);
+
         var service = new Torrents(mocks.TorrentsLoggerMock.Object,
                                    mocks.TorrentDataMock.Object,
                                    mocks.DownloadsMock.Object,
                                    mocks.ProcessFactoryMock.Object,
                                    fileSystem,
                                    mocks.EnricherMock.Object,
-                                   null!, null!, null!, null!, null!, null!, settings, new TorrentRunnerState());
+                                   null!,
+                                   null!,
+                                   null!,
+                                   null!,
+                                   null!,
+                                   null!,
+                                   settings,
+                                   new TorrentRunnerState());
 
         return new(torrent, download, plan, settings, fileSystem, mocks, service);
     }
 
-    private sealed record Fixture(Torrent Torrent,
-                                  Download Download,
-                                  LocalPathPlan Plan,
-                                  TestSettings Settings,
-                                  MockFileSystem FileSystem,
-                                  Mocks Mocks,
-                                  Torrents Service);
+    private sealed record Fixture(
+        Torrent Torrent,
+        Download Download,
+        LocalPathPlan Plan,
+        TestSettings Settings,
+        MockFileSystem FileSystem,
+        Mocks Mocks,
+        Torrents Service);
 }

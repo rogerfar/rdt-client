@@ -50,6 +50,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
             }
 
             var localPlan = LocalPathHelper.GetPlan(torrent);
+
             if (torrent.LocalPathOptions != 0 && localPlan == null)
             {
                 throw new InvalidOperationException("The local download path must be persisted before starting the downloader.");
@@ -91,8 +92,12 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
             Downloader = Type switch
             {
                 Data.Enums.DownloadClient.Bezzad => new BezzadDownloader(download.Link, filePath),
-                Data.Enums.DownloadClient.Aria2c => new Aria2cDownloader(download.RemoteId, download.Link, filePath, downloadPath, category,
-                    localPlan == null ? null : LocalPathHelper.GetRemoteFilePath(localPlan, download.DownloadId)),
+                Data.Enums.DownloadClient.Aria2c => new Aria2cDownloader(download.RemoteId,
+                                                                         download.Link,
+                                                                         filePath,
+                                                                         downloadPath,
+                                                                         category,
+                                                                         localPlan == null ? null : LocalPathHelper.GetRemoteFilePath(localPlan, download.DownloadId)),
                 Data.Enums.DownloadClient.Symlink => new SymlinkDownloader(download.Link, filePath, downloadPath, torrent.ClientKind),
                 Data.Enums.DownloadClient.DownloadStation => await DownloadStationDownloader.Init(download.RemoteId, download.Link, filePath, downloadPath, category),
                 _ => throw new($"Unknown download client {Type}")
@@ -173,7 +178,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 return $"Downloaded file was not found at {filePath} after the download reported success.";
             }
 
-            var tolerance = Math.Max(64 * 1024, (Int64) (expectedFileSize * 0.01));
+            var tolerance = Math.Max(64 * 1024, (Int64)(expectedFileSize * 0.01));
 
             if (Math.Abs(fileInfo.Length - expectedFileSize) > tolerance)
             {

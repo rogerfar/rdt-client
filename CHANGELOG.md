@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.147] - 2026-12-20
 ### Added
 - Direct downloads from file hosts (Rapidgator, Nitroflare, DDownload, 1fichier, …) through Real-Debrid or AllDebrid. Links can be pasted under Add → Direct links, or Sonarr/Radarr can grab releases from a Newznab indexer bridge whose stand-in NZB creates an item that waits for links (item page, `/ddl` page or API). One host is picked by completeness and the new *Direct download host preference* setting (or `DDL_HOST_PREFERENCE`), with the other hosts kept as mirrors and fallbacks, and multi-part RAR archives are extracted once every part is downloaded. See the README for details.
 - Optional Discord-compatible webhook when a direct download starts waiting for links.
@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bezzad downloads now resume from their partial `.download` file after being stopped or after a restart, instead of starting over.
 - The torrent list keeps its column widths steady while downloads update, shows the download type, and opens an item when you click anywhere on its row.
 - Unpacking progress is reported in bytes, so the overall progress of an item stays accurate while it unpacks.
+- Updated the web UI and server dependencies. The web UI's dependencies are now pinned to exact versions, and the Docker image installs exactly the versions in the lockfile.
 
 ### Fixed
 - Fixed the Docker healthcheck returning curl's exit code instead of 1 when the app is unhealthy.

@@ -13,7 +13,12 @@ namespace RdtClient.Web.Controllers;
 
 [Authorize(Policy = "AuthSetting")]
 [Route("Api/Torrents")]
-public class TorrentsController(ILogger<TorrentsController> logger, Torrents torrents, TorrentRunner torrentRunner, IRateLimitCoordinator coordinator, IPremiumizeProgressTracker premiumizeProgressTracker) : Controller
+public class TorrentsController(
+    ILogger<TorrentsController> logger,
+    Torrents torrents,
+    TorrentRunner torrentRunner,
+    IRateLimitCoordinator coordinator,
+    IPremiumizeProgressTracker premiumizeProgressTracker) : Controller
 {
     [HttpGet]
     [Route("")]
@@ -481,7 +486,7 @@ public class TorrentsController(ILogger<TorrentsController> logger, Torrents tor
     private static async Task<Byte[]> ReadFormFileBytes(IFormFile file)
     {
         await using var fileStream = file.OpenReadStream();
-        await using var memoryStream = file.Length is > 0 and <= Int32.MaxValue ? new((Int32) file.Length) : new MemoryStream();
+        await using var memoryStream = file.Length is > 0 and <= Int32.MaxValue ? new((Int32)file.Length) : new MemoryStream();
 
         await fileStream.CopyToAsync(memoryStream);
 

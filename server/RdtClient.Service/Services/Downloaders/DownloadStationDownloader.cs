@@ -22,8 +22,11 @@ public class DownloadStationDownloader : IDownloader
     private const Int32 RetryCount = 5;
     private const Int32 DownloadedPollLimit = 10;
     private static readonly SemaphoreSlim ReconciliationLock = new(1, 1);
+
     private static readonly Lazy<LinuxSyscall> RenameSyscall = new(() =>
-        Marshal.GetDelegateForFunctionPointer<LinuxSyscall>(NativeLibrary.GetExport(NativeLibrary.GetMainProgramHandle(), "syscall")));
+                                                                       Marshal.GetDelegateForFunctionPointer<LinuxSyscall>(NativeLibrary.GetExport(NativeLibrary
+                                                                                     .GetMainProgramHandle(),
+                                                                                 "syscall")));
 
     private readonly IDelayProvider _delayProvider;
     private readonly String _filePath;
@@ -128,6 +131,7 @@ public class DownloadStationDownloader : IDownloader
         if (_fileSystem.File.Exists(_filePath) || _fileSystem.Directory.Exists(_filePath))
         {
             PreventRetry = true;
+
             throw new IOException("The expected DownloadStation path is already occupied. Verify the existing file before retrying.");
         }
 
@@ -564,7 +568,11 @@ public class DownloadStationDownloader : IDownloader
         }
         else
         {
-            DownloadComplete?.Invoke(this, new() { Error = missingFileError });
+            DownloadComplete?.Invoke(this,
+                                     new()
+                                     {
+                                         Error = missingFileError
+                                     });
         }
     }
 
@@ -572,7 +580,12 @@ public class DownloadStationDownloader : IDownloader
     {
         PreventRetry = true;
         _logger.Warning("DownloadStation could not finalize task {TaskId}: {Reason}", _gid, error);
-        DownloadComplete?.Invoke(this, new() { Error = error });
+
+        DownloadComplete?.Invoke(this,
+                                 new()
+                                 {
+                                     Error = error
+                                 });
     }
 
     private Boolean ObserveCleanDestination()
@@ -584,8 +597,9 @@ public class DownloadStationDownloader : IDownloader
             var normalizedName = NormalizeName(name);
 
             return name != normalizedName && folder != null && _fileSystem.Directory.Exists(folder) && !HasLinkedDirectory(folder) &&
-                   !_fileSystem.Directory.EnumerateFileSystemEntries(folder).Any(path =>
-                       String.Equals(NormalizeName(_fileSystem.Path.GetFileName(path)), normalizedName, StringComparison.OrdinalIgnoreCase));
+                   !_fileSystem.Directory.EnumerateFileSystemEntries(folder)
+                               .Any(path =>
+                                        String.Equals(NormalizeName(_fileSystem.Path.GetFileName(path)), normalizedName, StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -788,8 +802,12 @@ public class DownloadStationDownloader : IDownloader
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl, SetLastError = true)]
-    private delegate IntPtr LinuxSyscall(IntPtr number, Int32 sourceDirectory, [MarshalAs(UnmanagedType.LPUTF8Str)] String source,
-                                        Int32 targetDirectory, [MarshalAs(UnmanagedType.LPUTF8Str)] String target, UInt32 flags);
+    private delegate IntPtr LinuxSyscall(IntPtr number,
+                                         Int32 sourceDirectory,
+                                         [MarshalAs(UnmanagedType.LPUTF8Str)] String source,
+                                         Int32 targetDirectory,
+                                         [MarshalAs(UnmanagedType.LPUTF8Str)] String target,
+                                         UInt32 flags);
 
     [DllImport("kernel32.dll", EntryPoint = "MoveFileExW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -861,13 +879,14 @@ public class DownloadStationDownloader : IDownloader
         }
 
         var names = (files ?? []).Append(task.Title);
+
         var basenames = names.Where(name => !String.IsNullOrWhiteSpace(name))
                              .Select(name => name!.Split('/', '\\')[^1])
                              .ToArray();
 
         // A competing task can still be writing, or may not report its final size yet.
         return basenames.Length == 0 || basenames.Any(name =>
-            String.Equals(NormalizeName(name), normalizedName, StringComparison.OrdinalIgnoreCase));
+                                                          String.Equals(NormalizeName(name), normalizedName, StringComparison.OrdinalIgnoreCase));
     }
 
     private Boolean HasLinkedDirectory(String folder)

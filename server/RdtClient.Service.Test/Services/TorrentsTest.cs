@@ -265,7 +265,7 @@ public class TorrentsTest
         // Assert
         mocks.ProcessMock.Verify(p => p.BeginOutputReadLine(), Times.Once);
 
-        var messages = mocks.TorrentsLoggerMock.Invocations.Where(i => i.Method.Name == "Log").Select(i => i.Arguments[2].ToString()).Where(m => m != null).ToList();
+        var messages = mocks.TorrentsLoggerMock.Invocations.Where(i => i.Method.Name == "Log").Select(i => i.Arguments[2]?.ToString()).Where(m => m != null).ToList();
         var exitedWithOutputMessages = messages.Where(m => Regex.IsMatch(m!, "exited with output")).ToList();
         Assert.NotNull(exitedWithOutputMessages);
         Assert.Single(exitedWithOutputMessages);
@@ -335,7 +335,7 @@ public class TorrentsTest
         // Assert
         mocks.ProcessMock.Verify(p => p.BeginErrorReadLine(), Times.Once);
 
-        var messages = mocks.TorrentsLoggerMock.Invocations.Where(i => i.Method.Name == "Log").Select(i => i.Arguments[2].ToString()).Where(m => m != null).ToList();
+        var messages = mocks.TorrentsLoggerMock.Invocations.Where(i => i.Method.Name == "Log").Select(i => i.Arguments[2]?.ToString()).Where(m => m != null).ToList();
         var exitedWithOutputMessages = messages.Where(m => Regex.IsMatch(m!, "exited with errors")).ToList();
         Assert.NotNull(exitedWithOutputMessages);
         Assert.Single(exitedWithOutputMessages);
@@ -495,7 +495,7 @@ public class TorrentsTest
              .Returns(Task.CompletedTask);
 
         mocks.TorrentDataMock.Setup(t => t.GetByHash(It.IsAny<String>()))
-             .ReturnsAsync((Torrent?) null);
+             .ReturnsAsync((Torrent?)null);
 
         mocks.TorrentDataMock.Setup(t => t.Add(null,
                                                It.IsAny<String>(),
@@ -589,7 +589,14 @@ public class TorrentsTest
             Downloads = []
         };
 
-        mocks.TorrentDataMock.Setup(t => t.Get()).ReturnsAsync(new List<Torrent> { trackedByHash, trackedById, recentlyAdded, notYetListed });
+        mocks.TorrentDataMock.Setup(t => t.Get())
+             .ReturnsAsync(new List<Torrent>
+             {
+                 trackedByHash,
+                 trackedById,
+                 recentlyAdded,
+                 notYetListed
+             });
 
         var torBoxClientMock = new Mock<TorBoxDebridClient>(new Mock<ILogger<TorBoxDebridClient>>().Object,
                                                             new Mock<IHttpClientFactory>().Object,

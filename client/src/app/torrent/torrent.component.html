@@ -372,140 +372,142 @@
                         {{ download.path }}
                       }
                     </td>
-                  <td>
-                    {{ download.bytesTotal | filesize }}
-                  </td>
-                  <td
-                    [class.has-text-warning]="
-                      download.lastError && !download.error && !download.downloadStarted && !download.completed
-                    "
-                  >
-                    {{ download | downloadStatus: torrent.downloadRetryAttempts }}
-                  </td>
-                </tr>
-                @if (expanded) {
-                  <tr class="separator">
-                    <td style="width: 35px"></td>
-                    <td colspan="5">
-                      <div class="flex-container">
-                        <div style="flex: 1 1 0">
-                          <div class="field is-grouped">
-                            <div class="control">
-                              <button class="button is-primary" (click)="showDownloadRetryModal(download.downloadId)">
-                                Retry Download
-                              </button>
-                            </div>
-                          </div>
-                          @if (download.error) {
-                            <div class="field">
-                              <label class="label">Error</label>
-                              {{ download.error }}
-                            </div>
-                          } @else if (download.lastError) {
-                            <div class="field">
-                              <label class="label">Last error</label>
-                              {{ download.lastError }}
-                            </div>
-                          }
-                          <div class="field">
-                            <label class="label">Real-Debrid Unrestricted Link</label>
-                            @if (download.link) {
-                              <a class="break-all" href="{{ download.link }}" target="_blank"> {{ download.link | decodeURI }}</a>
-                            }
-                          </div>
-                          <div class="field break-all">
-                            <label class="label">Real-Debrid Link</label>
-                            {{ download.path }}
-                          </div>
-                          <div class="field">
-                            <label class="label">Download</label>
-                            {{ download.bytesDone | filesize }} / {{ download.bytesTotal | filesize }} ({{
-                              download.speed | filesize
-                            }}/s)
-                          </div>
-                          <div class="field">
-                            <label class="label">Retry Count</label>
-                            {{ download.retryCount }} / {{ torrent.downloadRetryAttempts }}
-                          </div>
-                        </div>
-                        <div style="flex: 1 1 0">
-                          <div class="field">
-                            <label class="label">Added</label>
-                            @if (download.added) {
-                              {{ download.added | date: "fullDate" }} {{ download.added | date: "mediumTime" }}
-                            } @else {
-                              (not added yet)
-                            }
-                          </div>
-                          <div class="field">
-                            <label class="label">Download Queued</label>
-                            @if (download.downloadQueued) {
-                              {{ download.downloadQueued | date: "fullDate" }}
-                              {{ download.downloadQueued | date: "mediumTime" }}
-                            } @else {
-                              (not queued for downloading yet)
-                            }
-                          </div>
-                          <div class="field">
-                            <label class="label">Download Started</label>
-                            @if (download.downloadStarted) {
-                              {{ download.downloadStarted | date: "fullDate" }}
-                              {{ download.downloadStarted | date: "mediumTime" }}
-                            } @else {
-                              (not started downloading yet)
-                            }
-                          </div>
-                          <div class="field">
-                            <label class="label">Download Finished</label>
-                            @if (download.downloadFinished) {
-                              {{ download.downloadFinished | date: "fullDate" }}
-                              {{ download.downloadFinished | date: "mediumTime" }}
-                            } @else {
-                              (not finished yet)
-                            }
-                          </div>
-                          <div class="field">
-                            <label class="label">Unpacking Queued</label>
-                            @if (download.unpackingQueued) {
-                              {{ download.unpackingQueued | date: "fullDate" }}
-                              {{ download.unpackingQueued | date: "mediumTime" }}
-                            } @else {
-                              (not queued for unpacking yet)
-                            }
-                          </div>
-                          <div class="field">
-                            <label class="label">Unpacking Started</label>
-                            @if (download.unpackingStarted) {
-                              {{ download.unpackingStarted | date: "fullDate" }}
-                              {{ download.unpackingStarted | date: "mediumTime" }}
-                            } @else {
-                              (not started unpacking yet)
-                            }
-                          </div>
-                          <div class="field">
-                            <label class="label">Unpacking Finished</label>
-                            @if (download.unpackingFinished) {
-                              {{ download.unpackingFinished | date: "fullDate" }}
-                              {{ download.unpackingFinished | date: "mediumTime" }}
-                            } @else {
-                              (not finished unpacking yet)
-                            }
-                          </div>
-                          <div class="field">
-                            <label class="label">Completed</label>
-                            @if (download.completed) {
-                              {{ download.completed | date: "fullDate" }}
-                              {{ download.completed | date: "mediumTime" }}
-                            } @else {
-                              (not completed yet)
-                            }
-                          </div>
-                        </div>
-                      </div>
+                    <td>
+                      {{ download.bytesTotal | filesize }}
+                    </td>
+                    <td
+                      [class.has-text-warning]="
+                        download.lastError && !download.error && !download.downloadStarted && !download.completed
+                      "
+                    >
+                      {{ download | downloadStatus: torrent.downloadRetryAttempts }}
                     </td>
                   </tr>
+                  @if (expanded) {
+                    <tr class="separator">
+                      <td style="width: 35px"></td>
+                      <td colspan="5">
+                        <div class="flex-container">
+                          <div style="flex: 1 1 0">
+                            <div class="field is-grouped">
+                              <div class="control">
+                                <button class="button is-primary" (click)="showDownloadRetryModal(download.downloadId)">
+                                  Retry Download
+                                </button>
+                              </div>
+                            </div>
+                            @if (download.error) {
+                              <div class="field">
+                                <label class="label">Error</label>
+                                {{ download.error }}
+                              </div>
+                            } @else if (download.lastError) {
+                              <div class="field">
+                                <label class="label">Last error</label>
+                                {{ download.lastError }}
+                              </div>
+                            }
+                            <div class="field">
+                              <label class="label">Real-Debrid Unrestricted Link</label>
+                              @if (download.link) {
+                                <a class="break-all" href="{{ download.link }}" target="_blank">
+                                  {{ download.link | decodeURI }}</a
+                                >
+                              }
+                            </div>
+                            <div class="field break-all">
+                              <label class="label">Real-Debrid Link</label>
+                              {{ download.path }}
+                            </div>
+                            <div class="field">
+                              <label class="label">Download</label>
+                              {{ download.bytesDone | filesize }} / {{ download.bytesTotal | filesize }} ({{
+                                download.speed | filesize
+                              }}/s)
+                            </div>
+                            <div class="field">
+                              <label class="label">Retry Count</label>
+                              {{ download.retryCount }} / {{ torrent.downloadRetryAttempts }}
+                            </div>
+                          </div>
+                          <div style="flex: 1 1 0">
+                            <div class="field">
+                              <label class="label">Added</label>
+                              @if (download.added) {
+                                {{ download.added | date: "fullDate" }} {{ download.added | date: "mediumTime" }}
+                              } @else {
+                                (not added yet)
+                              }
+                            </div>
+                            <div class="field">
+                              <label class="label">Download Queued</label>
+                              @if (download.downloadQueued) {
+                                {{ download.downloadQueued | date: "fullDate" }}
+                                {{ download.downloadQueued | date: "mediumTime" }}
+                              } @else {
+                                (not queued for downloading yet)
+                              }
+                            </div>
+                            <div class="field">
+                              <label class="label">Download Started</label>
+                              @if (download.downloadStarted) {
+                                {{ download.downloadStarted | date: "fullDate" }}
+                                {{ download.downloadStarted | date: "mediumTime" }}
+                              } @else {
+                                (not started downloading yet)
+                              }
+                            </div>
+                            <div class="field">
+                              <label class="label">Download Finished</label>
+                              @if (download.downloadFinished) {
+                                {{ download.downloadFinished | date: "fullDate" }}
+                                {{ download.downloadFinished | date: "mediumTime" }}
+                              } @else {
+                                (not finished yet)
+                              }
+                            </div>
+                            <div class="field">
+                              <label class="label">Unpacking Queued</label>
+                              @if (download.unpackingQueued) {
+                                {{ download.unpackingQueued | date: "fullDate" }}
+                                {{ download.unpackingQueued | date: "mediumTime" }}
+                              } @else {
+                                (not queued for unpacking yet)
+                              }
+                            </div>
+                            <div class="field">
+                              <label class="label">Unpacking Started</label>
+                              @if (download.unpackingStarted) {
+                                {{ download.unpackingStarted | date: "fullDate" }}
+                                {{ download.unpackingStarted | date: "mediumTime" }}
+                              } @else {
+                                (not started unpacking yet)
+                              }
+                            </div>
+                            <div class="field">
+                              <label class="label">Unpacking Finished</label>
+                              @if (download.unpackingFinished) {
+                                {{ download.unpackingFinished | date: "fullDate" }}
+                                {{ download.unpackingFinished | date: "mediumTime" }}
+                              } @else {
+                                (not finished unpacking yet)
+                              }
+                            </div>
+                            <div class="field">
+                              <label class="label">Completed</label>
+                              @if (download.completed) {
+                                {{ download.completed | date: "fullDate" }}
+                                {{ download.completed | date: "mediumTime" }}
+                              } @else {
+                                (not completed yet)
+                              }
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  }
                 }
-              }
               </tbody>
             </table>
           </div>
@@ -583,7 +585,15 @@
       <p>Are you sure you want to retry this {{ kindLower }}?</p>
       <p>
         This action will delete all the {{ kindLower }} data + all local downloads. Then it will add the original
-        {{ isDdl && torrent.isFile ? "links again" : isDdl ? "post again, waiting for its links" : isNzb ? "NZB to the provider again" : "magnet link or torrent file to the provider again" }}.
+        {{
+          isDdl && torrent.isFile
+            ? "links again"
+            : isDdl
+              ? "post again, waiting for its links"
+              : isNzb
+                ? "NZB to the provider again"
+                : "magnet link or torrent file to the provider again"
+        }}.
       </p>
       @if (retryError?.length > 0) {
         <div class="notification is-danger is-light">Error retrying {{ kindLower }}: {{ retryError }}</div>
@@ -649,8 +659,8 @@
     </header>
     <section class="modal-card-body">
       <p>
-        Settings that are blank do not have the same values for each {{ kindLower }}. Updating a setting with a blank value will
-        not update it.
+        Settings that are blank do not have the same values for each {{ kindLower }}. Updating a setting with a blank
+        value will not update it.
       </p>
       <div class="field">
         <label class="label">Downloader</label>
@@ -676,8 +686,8 @@
           </select>
         </div>
         <p class="help">
-          When a {{ kindLower }} is finished downloading on the provider, perform this action. Use this setting if you only want
-          to add files to Real-Debrid but not download them to the host.
+          When a {{ kindLower }} is finished downloading on the provider, perform this action. Use this setting if you
+          only want to add files to Real-Debrid but not download them to the host.
         </p>
       </div>
       <div class="field">
@@ -693,7 +703,8 @@
           <input class="input" type="number" step="1" [(ngModel)]="updateSettingsPriority" />
         </div>
         <p class="help">
-          Set the priority for this {{ kindLower }} where 1 is the highest. When empty it will be assigned the lowest priority.
+          Set the priority for this {{ kindLower }} where 1 is the highest. When empty it will be assigned the lowest
+          priority.
         </p>
       </div>
       <div class="field">
@@ -723,8 +734,8 @@
           />
         </div>
         <p class="help">
-          When a single download has failed multiple times (see setting above) or when the {{ kindLower }} itself received an
-          error it will retry the full {{ kindLower }} this many times before marking it failed.
+          When a single download has failed multiple times (see setting above) or when the {{ kindLower }} itself
+          received an error it will retry the full {{ kindLower }} this many times before marking it failed.
         </p>
       </div>
       <div class="field">
@@ -750,8 +761,9 @@
           />
         </div>
         <p class="help">
-          The maximum lifetime of a {{ kindLower }} in minutes. When this time has passed, mark the {{ kindLower }} as error. If
-          the {{ kindLower }} is completed and has downloads, the lifetime setting will not apply. 0 to disable.
+          The maximum lifetime of a {{ kindLower }} in minutes. When this time has passed, mark the {{ kindLower }} as
+          error. If the {{ kindLower }} is completed and has downloads, the lifetime setting will not apply. 0 to
+          disable.
         </p>
       </div>
     </section>
