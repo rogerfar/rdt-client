@@ -160,7 +160,8 @@ public class PosixLocalPathRegressionTests
         LocalPathHelper.PrepareFile(alternative, download.DownloadId, fs);
         LocalPathHelper.DeleteFiles(alternative, fs);
         Assert.Equal("unrelated", fs.File.ReadAllText(occupied));
-        Assert.Equal([occupied], fs.AllFiles.ToArray());
+        // MockFileSystem roots "/downloads" on the current drive when the tests run on Windows.
+        Assert.Equal([fs.Path.GetFullPath(occupied)], fs.AllFiles.ToArray());
     }
 
     [Theory]

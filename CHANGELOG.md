@@ -6,10 +6,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- Added opt-in single-file downloads without a torrent subfolder and removal of recognized leading UIndex prefixes from local paths. Saved assignments, collision handling and ownership checks keep download, import and cleanup paths consistent.
+- Direct downloads from file hosts (Rapidgator, Nitroflare, DDownload, 1fichier, …) through Real-Debrid or AllDebrid. Links can be pasted under Add → Direct links, or Sonarr/Radarr can grab releases from a Newznab indexer bridge whose stand-in NZB creates an item that waits for links (item page, `/ddl` page or API). One host is picked by completeness and the new *Direct download host preference* setting (or `DDL_HOST_PREFERENCE`), with the other hosts kept as mirrors and fallbacks, and multi-part RAR archives are extracted once every part is downloaded. See the README for details.
+- Optional Discord-compatible webhook when a direct download starts waiting for links.
+- Downloads show their last error, the next retry time and the attempt count while they wait to be retried.
+- Added a "Share download speed across all downloads" setting for the Bezzad downloader. When enabled, the download speed limit is a total for all active downloads, split evenly between them and rebalanced as downloads start, pause and finish. The navbar speed limit menu has a Per download / Total toggle for it and shows the current mode next to the limit.
+- Added a pause button to the navbar that pauses all downloads to your host. Active Bezzad downloads are stopped and continue from where they were when downloads are resumed. Downloads stay paused after a restart unless the new "Keep downloads paused after a restart" setting is disabled.
+- Added two opt-in Download Client settings for the internal downloader and aria2: download single-file torrents straight into the category folder without a torrent subfolder, and remove a leading UIndex prefix from local file and folder names. New local paths are kept within Windows and Linux path limits, never overwrite files that rdt-client didn't create, and are checked when the download path settings are saved.
+
+### Changed
+- Bezzad downloads now resume from their partial `.download` file after being stopped or after a restart, instead of starting over.
+- The torrent list keeps its column widths steady while downloads update, shows the download type, and opens an item when you click anywhere on its row.
+- Unpacking progress is reported in bytes, so the overall progress of an item stays accurate while it unpacks.
 
 ### Fixed
-- Budget managed download paths and sidecars in Windows UTF-16 characters or POSIX UTF-8 bytes, preserve provider-relative file identities, and validate effective download-root settings before saving.
+- Fixed the Docker healthcheck returning curl's exit code instead of 1 when the app is unhealthy.
+- Fixed hybrid (BitTorrent v1 + v2) torrent files with mismatched padding being rejected when added.
+- Fixed TorBox torrents failing with "TorBox API did not return torrent ID" and "DIFF_ISSUE: Download already queued" when all TorBox active slots are in use. Queued adds are now tracked by hash, started when a slot frees up, and deleted through the TorBox queue.
+- TorBox torrents that are not yet listed by TorBox, or were created less than 15 minutes ago, are no longer removed by AutoDelete.
+- The torrent lifetime of TorBox torrents no longer runs while TorBox holds the download in its queue, and is measured from when TorBox starts the download.
+- Fixed files that share a name in different folders of a torrent (for example `Track 001.mp3` in every folder of an audiobook pack) all being downloaded to the first file's folder, overwriting each other and failing with `UNIQUE constraint failed: Downloads.TorrentId, Downloads.Path`. For TorBox, AllDebrid, DebridLink and HIGHWAY the download link now identifies the right file, including the symlink source for AllDebrid and HIGHWAY.
+
+## [2.0.146] - 2026-12-20
+### Fixed
+- Fixed Premiumize torrents being reported as stalled while downloading. Stall detection now uses Premiumize progress over time (stalled after 20 minutes without progress) instead of seeders, which Premiumize does not provide. The qBittorrent API reports a placeholder size for Premiumize transfers so tools like Cleanuparr see progress, and the web UI shows an estimated %/min instead of a speed.
+- Fixed the provider (`ClientKind`) not being saved when torrent data was updated, so provider-specific behavior was lost after a reload from the database.
+
+## [2.0.145] - 2026-12-20
+### Fixed
+- Restore the expected filename for completed HTTP and HTTPS downloads renamed by Synology Download Station when the file can be safely verified.
 
 ## [2.0.144] - 2026-12-10
 ### Fixed

@@ -82,7 +82,7 @@ public class ProviderFileIdentityTests
         var fixture = CreateFixture("Disc1/video.mkv", "Disc2/video.mkv");
         var oldPlan = new LocalPathPlan
         {
-            Version = version, Client = Data.Enums.DownloadClient.Aria2c, Directory = "OldPack",
+            Version = version, Client = RdtClient.Data.Enums.DownloadClient.Aria2c, Directory = "OldPack",
             DownloadRoot = fixture.Settings.Current.DownloadClient.DownloadPath,
             MappedRoot = fixture.Settings.Current.DownloadClient.DownloadPath,
             Aria2Root = fixture.Settings.Current.DownloadClient.DownloadPath,
@@ -194,7 +194,7 @@ public class ProviderFileIdentityTests
         var runner = new TorrentRunnerState();
         var torrents = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, fixture.Settings, runner);
         torrents.Setup(service => service.GetByHash(fixture.Torrent.Hash)).ReturnsAsync(fixture.Torrent);
-        return new QBittorrent(Mock.Of<ILogger<QBittorrent>>(), fixture.Settings, null!, torrents.Object, null!, runner);
+        return new QBittorrent(Mock.Of<ILogger<QBittorrent>>(), fixture.Settings, null!, torrents.Object, null!, runner, new PremiumizeProgressTracker());
     }
 
     private static Fixture CreateFixture(params String[] paths)
@@ -213,7 +213,7 @@ public class ProviderFileIdentityTests
         var torrent = new Torrent
         {
             TorrentId = Guid.NewGuid(), Hash = Guid.NewGuid().ToString("N"), RdName = "Pack",
-            Type = DownloadType.Torrent, DownloadClient = Data.Enums.DownloadClient.Aria2c,
+            Type = DownloadType.Torrent, DownloadClient = RdtClient.Data.Enums.DownloadClient.Aria2c,
             LocalPathOptions = LocalPathHelper.StripIndexerPrefix,
             RdFiles = JsonSerializer.Serialize(files)
         };

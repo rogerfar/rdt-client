@@ -409,7 +409,8 @@ public class HighwayDebridClient(
             return null;
         }
 
-        var match = torrent.Files.FirstOrDefault(f => !String.IsNullOrWhiteSpace(f.Path) && f.Path.EndsWith(fileName, StringComparison.Ordinal));
+        // Use the same lookup as the download path, so a file name shared by several files resolves to the same file.
+        var match = DownloadHelper.FindTorrentFile(torrent, download, fileName);
         var relativePath = match?.Path ?? fileName;
 
         var serviceDir = torrent.RdHost?.Split('/', '\\').FirstOrDefault(segment => !String.IsNullOrWhiteSpace(segment))

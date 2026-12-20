@@ -230,7 +230,7 @@ public class ManagedLocalPathsIntegrationTests
         var torrentsMock = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, fixture.Settings, runnerState);
         torrentsMock.Setup(m => m.Get()).ReturnsAsync(new List<Torrent> { fixture.Torrent });
         torrentsMock.Setup(m => m.GetByHash(fixture.Torrent.Hash)).ReturnsAsync(fixture.Torrent);
-        return new(Mock.Of<ILogger<QBittorrent>>(), fixture.Settings, null!, torrentsMock.Object, null!, runnerState);
+        return new(Mock.Of<ILogger<QBittorrent>>(), fixture.Settings, null!, torrentsMock.Object, null!, runnerState, new PremiumizeProgressTracker());
     }
 
     private static Fixture CreateFixture(Boolean flat = true)

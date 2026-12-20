@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Downloader;
@@ -9,6 +10,16 @@ namespace RdtClient.Service.Services.Downloaders;
 public class BezzadDownloader : IDownloader
 {
     private const Int32 BindRetryDelayMilliseconds = 1000;
+
+    // Downloads that are currently transferring (started, not paused, not finished). Used to split
+    // the speed limit between them when DownloadClient:MaxSpeedShared is enabled.
+    private static readonly ConcurrentDictionary<BezzadDownloader, Byte> ActiveDownloaders = new();
+
+    // Guards the registry, the finished flag and every limit assignment, so a download that finishes
+    // while it is being resumed cannot be registered again, and a timer refresh cannot overwrite a
+    // rebalance with a share worked out from an older count.
+    private static readonly Lock RegistryLock = new();
+
     private readonly IDelayProvider _delayProvider;
 
     private readonly DownloadConfiguration _downloadConfiguration;
@@ -39,6 +50,11 @@ public class BezzadDownloader : IDownloader
             MaxTryAgainOnFailure = 5,
             RangeDownload = false,
             ClearPackageOnCompletionWithFailure = true,
+
+            // Keep resume metadata at the end of the partial .download file (written at most once a
+            // second), so a download that was stopped, or interrupted by a restart, continues from
+            // where it was instead of starting over. Failed downloads are still cleared above.
+            EnableAutoResumeDownload = true,
             CheckDiskSizeBeforeDownload = false,
             MaximumMemoryBufferBytes = 1024 * 1024 * 10,
             CustomHttpMessageHandlerFactory = CreateHttpMessageHandler,
@@ -69,7 +85,8 @@ public class BezzadDownloader : IDownloader
                                     {
                                         Speed = (Int64) args.BytesPerSecondSpeed,
                                         BytesDone = args.ReceivedBytesSize,
-                                        BytesTotal = args.TotalBytesToReceive
+                                        BytesTotal = args.TotalBytesToReceive,
+                                        BytesAdded = args.ProgressedByteSize
                                     });
         };
 
@@ -92,8 +109,34 @@ public class BezzadDownloader : IDownloader
                                          Error = error
                                      });
 
-            _finished = true;
+            MarkFinished();
         };
+    }
+
+    public static Int32 ActiveCount => ActiveDownloaders.Count;
+
+    /// <summary>The speed limit currently applied to this download in bytes per second, 0 when unlimited.</summary>
+    public Int64 CurrentMaxBytesPerSecond => _downloadConfiguration.MaximumBytesPerSecond;
+
+    /// <summary>
+    ///     Bytes per second for one download. 0 means unlimited. When shared, the total is split evenly
+    ///     between the active downloads; a download that is not active yet is counted as one more.
+    /// </summary>
+    public static Int64 CalculateMaxBytesPerSecond(Int32 maxSpeedMegabytes, Boolean shared, Int32 activeCount)
+    {
+        if (maxSpeedMegabytes <= 0)
+        {
+            return 0;
+        }
+
+        var total = (Int64) maxSpeedMegabytes * 1024 * 1024;
+
+        if (!shared || activeCount <= 1)
+        {
+            return total;
+        }
+
+        return Math.Max(1, total / activeCount);
     }
 
     public event EventHandler<DownloadCompleteEventArgs>? DownloadComplete;
@@ -103,26 +146,31 @@ public class BezzadDownloader : IDownloader
     {
         _logger.Debug($"Starting download of {_uri}, writing to path: {_filePath}");
 
+        Register();
+
         _ = RunDownloadAsync();
         _ = StartTimer();
 
         return Task.FromResult(Guid.NewGuid().ToString());
     }
 
-    public Task Cancel()
+    public async Task Cancel()
     {
         _logger.Debug($"Cancelling download {_uri}");
 
-        _finished = true;
-        _downloadService.CancelAsync();
+        // Marks it finished and hands its share of a shared speed limit back to the other downloads.
+        MarkFinished();
 
-        return Task.CompletedTask;
+        // Wait for the download to stop and its .download file to be flushed and closed, so a resume
+        // straight after (pause then resume) does not open the file while the old writer still has it.
+        await _downloadService.CancelTaskAsync();
     }
 
     public Task Pause()
     {
         _logger.Debug($"Pausing download {_uri}");
         _downloadService.Pause();
+        Unregister();
 
         return Task.CompletedTask;
     }
@@ -130,9 +178,81 @@ public class BezzadDownloader : IDownloader
     public Task Resume()
     {
         _logger.Debug($"Resuming download {_uri}");
+
+        Register();
+
         _downloadService.Resume();
 
         return Task.CompletedTask;
+    }
+
+    private void Register()
+    {
+        lock (RegistryLock)
+        {
+            // A finished download never comes back, even when Resume races its completion.
+            if (!_finished && ActiveDownloaders.TryAdd(this, 0))
+            {
+                RebalanceActive();
+            }
+        }
+    }
+
+    private void Unregister()
+    {
+        lock (RegistryLock)
+        {
+            if (ActiveDownloaders.TryRemove(this, out _))
+            {
+                RebalanceActive();
+            }
+        }
+    }
+
+    private void MarkFinished()
+    {
+        lock (RegistryLock)
+        {
+            _finished = true;
+
+            if (ActiveDownloaders.TryRemove(this, out _))
+            {
+                RebalanceActive();
+            }
+        }
+    }
+
+    // Re-apply the speed limit on every active download straight away, so the shared total holds as
+    // soon as a download starts, pauses or finishes rather than on each download's next 5 second refresh.
+    // Callers hold RegistryLock.
+    private static void RebalanceActive()
+    {
+        foreach (var downloader in ActiveDownloaders.Keys)
+        {
+            downloader.ApplySpeedLimitLocked();
+        }
+    }
+
+    private void ApplySpeedLimit()
+    {
+        lock (RegistryLock)
+        {
+            ApplySpeedLimitLocked();
+        }
+    }
+
+    private void ApplySpeedLimitLocked()
+    {
+        var shared = Settings.Get.DownloadClient.MaxSpeedShared;
+        var activeCount = ActiveDownloaders.Count;
+
+        // Not registered yet (constructor) or paused: count this download as the next one to start.
+        if (!ActiveDownloaders.ContainsKey(this))
+        {
+            activeCount++;
+        }
+
+        _downloadConfiguration.MaximumBytesPerSecond = CalculateMaxBytesPerSecond(Settings.Get.DownloadClient.MaxSpeed, shared, activeCount);
     }
 
     private SocketsHttpHandler CreateHttpMessageHandler()
@@ -220,7 +340,7 @@ public class BezzadDownloader : IDownloader
                                          Error = ex.Message
                                      });
 
-            _finished = true;
+            MarkFinished();
         }
     }
 
@@ -285,14 +405,7 @@ public class BezzadDownloader : IDownloader
 
     private void SetSettings()
     {
-        var settingDownloadMaxSpeed = Settings.Get.DownloadClient.MaxSpeed;
-
-        if (settingDownloadMaxSpeed <= 0)
-        {
-            settingDownloadMaxSpeed = 0;
-        }
-
-        settingDownloadMaxSpeed = settingDownloadMaxSpeed * 1024 * 1024;
+        ApplySpeedLimit();
 
         var settingDownloadTimeout = Settings.Get.DownloadClient.Timeout;
 
@@ -317,7 +430,6 @@ public class BezzadDownloader : IDownloader
             _downloadConfiguration.ChunkCount = Settings.Get.DownloadClient.ChunkCount;
         }
 
-        _downloadConfiguration.MaximumBytesPerSecond = settingDownloadMaxSpeed;
         _downloadConfiguration.ParallelDownload = settingParallelCount > 1;
         _downloadConfiguration.ParallelCount = settingParallelCount;
         _downloadConfiguration.BlockTimeout = settingDownloadTimeout;

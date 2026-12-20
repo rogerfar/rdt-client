@@ -19,6 +19,9 @@ public static class LocalPathHelper
     public const Int32 StripIndexerPrefix = 2;
     public const String OwnerSuffix = ".rdt-owner";
     private const String AriaSuffix = ".aria2";
+
+    // The Bezzad downloader keeps a partial file next to the target so a stopped download can resume.
+    private const String BezzadSuffix = ".download";
     private const Int32 NewWindowsPathLimit = 240;
     private const Int32 PosixPathLimit = 4095;
     private const Int32 PreferredDirectoryLength = 32;
@@ -228,7 +231,7 @@ public static class LocalPathHelper
         {
             var path = GetFilePath(plan, id);
             var marker = path + OwnerSuffix;
-            foreach (var candidate in new[] {path, marker, path + AriaSuffix}) AssertNoReparsePoints(plan.DownloadRoot, candidate, fileSystem);
+            foreach (var candidate in new[] {path, marker, path + AriaSuffix, path + BezzadSuffix}) AssertNoReparsePoints(plan.DownloadRoot, candidate, fileSystem);
 
             if (!fileSystem.File.Exists(marker))
             {
@@ -242,6 +245,7 @@ public static class LocalPathHelper
             AssertOwner(marker, id, fileSystem);
             fileSystem.File.Delete(path);
             fileSystem.File.Delete(path + AriaSuffix);
+            fileSystem.File.Delete(path + BezzadSuffix);
             if (onlyDownloadId.HasValue) continue; // Keep the reservation for a retry.
             fileSystem.File.Delete(marker);
 
@@ -582,7 +586,8 @@ public static class LocalPathHelper
 
     private static void ValidateRoot(String root)
     {
-        if (String.IsNullOrWhiteSpace(root) || (!IsWindowsRoot(root) && !Path.IsPathFullyQualified(root)) || root.Contains('\0'))
+        // Unix roots are valid on a Windows host too, e.g. an aria2 path inside a Linux container. The settings validator accepts them.
+        if (String.IsNullOrWhiteSpace(root) || (!IsWindowsRoot(root) && !root.StartsWith('/') && !Path.IsPathFullyQualified(root)) || root.Contains('\0'))
             throw new IOException("Download roots must be absolute paths.");
         var parts = root.Replace('\\', '/').Split('/');
         if (parts.Any(p => p is "." or "..")) throw new IOException("Download roots must not contain traversal components.");

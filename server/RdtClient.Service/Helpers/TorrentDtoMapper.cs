@@ -1,33 +1,41 @@
 using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
 using RdtClient.Data.Models.Internal;
+using RdtClient.Service.Services;
 
 namespace RdtClient.Service.Helpers;
 
 public static class TorrentDtoMapper
 {
-    public static TorrentDto ToListDto(Torrent torrent, Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats)
+    public static TorrentDto ToListDto(Torrent torrent,
+                                       Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats,
+                                       IPremiumizeProgressTracker? premiumizeProgressTracker = null)
     {
-        return ToDto(torrent, getDownloadStats, false, false, false);
+        return ToDto(torrent, getDownloadStats, includeDownloads: false, includeFiles: false, includeFileOrMagnet: false, premiumizeProgressTracker);
     }
 
-    public static TorrentDto ToUpdateDto(Torrent torrent, Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats)
+    public static TorrentDto ToUpdateDto(Torrent torrent,
+                                         Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats,
+                                         IPremiumizeProgressTracker? premiumizeProgressTracker = null)
     {
-        return ToDto(torrent, getDownloadStats, true, false, false);
+        return ToDto(torrent, getDownloadStats, includeDownloads: true, includeFiles: false, includeFileOrMagnet: false, premiumizeProgressTracker);
     }
 
-    public static TorrentDto ToDetailDto(Torrent torrent, Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats)
+    public static TorrentDto ToDetailDto(Torrent torrent,
+                                         Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats,
+                                         IPremiumizeProgressTracker? premiumizeProgressTracker = null)
     {
-        return ToDto(torrent, getDownloadStats, true, true, true);
+        return ToDto(torrent, getDownloadStats, includeDownloads: true, includeFiles: true, includeFileOrMagnet: true, premiumizeProgressTracker);
     }
 
     private static TorrentDto ToDto(Torrent torrent,
                                     Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats,
                                     Boolean includeDownloads,
                                     Boolean includeFiles,
-                                    Boolean includeFileOrMagnet)
+                                    Boolean includeFileOrMagnet,
+                                    IPremiumizeProgressTracker? premiumizeProgressTracker)
     {
-        var downloads = includeDownloads ? torrent.Downloads.Select(download => ToDto(download, getDownloadStats)).ToList() : [];
+        var downloads = includeDownloads ? torrent.Downloads.Select(download => ToDto(torrent, download, getDownloadStats)).ToList() : [];
 
         return new()
         {
@@ -49,6 +57,7 @@ public static class TorrentDtoMapper
             Type = torrent.Type,
             FileOrMagnet = includeFileOrMagnet ? torrent.Payload?.Content : null,
             IsFile = torrent.IsFile,
+            PostUrl = torrent.Type == DownloadType.Ddl && !torrent.IsFile ? torrent.Payload?.Content : null,
             Priority = torrent.Priority,
             RetryCount = torrent.RetryCount,
             DownloadRetryAttempts = torrent.DownloadRetryAttempts,
@@ -68,7 +77,7 @@ public static class TorrentDtoMapper
             RdEnded = torrent.RdEnded,
             RdSpeed = torrent.RdSpeed,
             RdSeeders = torrent.RdSeeders,
-            StatusText = GetStatusText(torrent, getDownloadStats),
+            StatusText = GetStatusText(torrent, getDownloadStats, premiumizeProgressTracker),
             FilesCount = torrent.Files.Count,
             DownloadsCount = torrent.Downloads.Count,
             Files = includeFiles ? torrent.Files : [],
@@ -76,9 +85,10 @@ public static class TorrentDtoMapper
         };
     }
 
-    private static DownloadDto ToDto(Download download, Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats)
+    private static DownloadDto ToDto(Torrent torrent, Download download, Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats)
     {
         var (speed, bytesTotal, bytesDone) = getDownloadStats(download.DownloadId);
+        var isDdl = torrent.Type == DownloadType.Ddl;
 
         return new()
         {
@@ -96,17 +106,28 @@ public static class TorrentDtoMapper
             Completed = download.Completed,
             RetryCount = download.RetryCount,
             Error = download.Error,
-            BytesTotal = bytesTotal,
+            LastError = download.LastError,
+            RetryAttempts = DirectDownloadHelper.RetryAttempts(torrent.DownloadRetryAttempts, isDdl && DirectDownloadHelper.IsTemporaryError(download.LastError)),
+            Host = isDdl && Uri.IsWellFormedUriString(download.Path, UriKind.Absolute) ? DirectDownloadHelper.HostOf(download.Path) : null,
+            // Live figures while the download or its unpacking runs, else the size kept when it finished.
+            BytesTotal = bytesTotal > 0 ? bytesTotal : download.Size ?? 0,
             BytesDone = bytesDone,
             Speed = speed
         };
     }
 
-    private static String GetStatusText(Torrent torrent, Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats)
+    private static String GetStatusText(Torrent torrent,
+                                          Func<Guid, (Int64 Speed, Int64 BytesTotal, Int64 BytesDone)> getDownloadStats,
+                                          IPremiumizeProgressTracker? premiumizeProgressTracker)
     {
         if (!String.IsNullOrWhiteSpace(torrent.Error))
         {
             return torrent.Error;
+        }
+
+        if (torrent.Type == DownloadType.Ddl && torrent.Downloads.Count == 0 && torrent.Completed == null)
+        {
+            return "Waiting for links";
         }
 
         if (torrent.Downloads.Count > 0)
@@ -219,6 +240,8 @@ public static class TorrentDtoMapper
         return torrent.RdStatus switch
         {
             TorrentStatus.Queued => "Not Yet Added to Provider",
+            TorrentStatus.Downloading when torrent.ClientKind == Provider.Premiumize && torrent.Type != DownloadType.Nzb && premiumizeProgressTracker != null =>
+                GetPremiumizeDownloadingStatus(torrent, premiumizeProgressTracker),
             TorrentStatus.Downloading when torrent.RdSeeders < 1 && torrent.Type != DownloadType.Nzb => "Torrent stalled",
             TorrentStatus.Downloading => $"{prefix} downloading ({torrent.RdProgress}% - {FileSizeHelper.FormatSize(torrent.RdSpeed)}/s)",
             TorrentStatus.Processing => $"{prefix} processing",
@@ -228,5 +251,22 @@ public static class TorrentDtoMapper
             TorrentStatus.Uploading => $"{prefix} uploading",
             _ => "Unknown status"
         };
+    }
+
+    private static String GetPremiumizeDownloadingStatus(Torrent torrent, IPremiumizeProgressTracker premiumizeProgressTracker)
+    {
+        if (premiumizeProgressTracker.IsStalled(torrent.TorrentId))
+        {
+            return $"Torrent stalled ({torrent.RdProgress}%)";
+        }
+
+        var progressPerMin = premiumizeProgressTracker.GetProgressPerMin(torrent.TorrentId);
+
+        if (progressPerMin.HasValue)
+        {
+            return $"Torrent downloading ({torrent.RdProgress}% - ~{progressPerMin.Value:0.0}%/min)";
+        }
+
+        return $"Torrent downloading ({torrent.RdProgress}%)";
     }
 }

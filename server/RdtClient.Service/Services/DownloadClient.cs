@@ -14,15 +14,23 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
 
     public IDownloader? Downloader;
 
-    public Data.Enums.DownloadClient Type { get; private set; }
+    public Data.Enums.DownloadClient Type { get; private set; } = torrent.DownloadClient;
 
     public Boolean Finished { get; private set; }
 
     public String? Error { get; private set; }
 
+    internal Boolean CanRetry => Downloader is not DownloadStationDownloader { PreventRetry: true };
+
     public Int64 Speed { get; private set; }
     public Int64 BytesTotal { get; private set; }
     public Int64 BytesDone { get; private set; }
+
+    /// <summary>
+    ///     Size of the downloaded file on disk once the download completed. Unlike <see cref="BytesTotal" /> it is known
+    ///     even when the server sent no Content-Length.
+    /// </summary>
+    public Int64 FileSize { get; private set; }
 
     private Int64 LastBytesDone { get; set; }
 
@@ -75,7 +83,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 // A saved assignment is not enough to claim an unrelated file that appeared later.
                 LocalPathHelper.PrepareFile(localPlan, download.DownloadId, new FileSystem());
             }
-            else if (Type != Data.Enums.DownloadClient.Symlink)
+            else if (Type is not (Data.Enums.DownloadClient.Symlink or Data.Enums.DownloadClient.DownloadStation))
             {
                 await FileHelper.Delete(filePath);
             }
@@ -102,8 +110,14 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
 
             Downloader.DownloadComplete += (_, args) =>
             {
-                Finished = true;
                 Error ??= args.Error;
+
+                if (Error == null && filePath != null && File.Exists(filePath))
+                {
+                    FileSize = new FileInfo(filePath).Length;
+                }
+
+                Finished = true;
 
                 if (Error == null && expectedFileSize is > 0)
                 {
@@ -117,7 +131,8 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
                 BytesDone = args.BytesDone;
                 BytesTotal = args.BytesTotal > 0 ? args.BytesTotal : fallbackBytesTotal;
 
-                var bytesAdded = BytesDone - LastBytesDone;
+                // A resumed download reports the bytes already on disk in BytesDone; count only new ones.
+                var bytesAdded = args.BytesAdded ?? BytesDone - LastBytesDone;
 
                 LastBytesDone = BytesDone;
 
@@ -130,7 +145,7 @@ public class DownloadClient(Download download, Torrent torrent, String destinati
         }
         catch (Exception ex)
         {
-            if (Downloader != null)
+            if (Downloader != null && CanRetry)
             {
                 await Downloader.Cancel();
             }

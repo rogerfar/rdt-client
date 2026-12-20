@@ -619,6 +619,25 @@ public class LocalPathHelperTest
     }
 
     [Fact]
+    public void DeleteFiles_StoppedBezzadDownload_RemovesPartialFileAndEmptyDirectory()
+    {
+        var torrent = Torrent("Display.Name", "Episode.mkv", "Episode.srt");
+        var download = Download(torrent);
+        var fs = new MockFileSystem();
+        var plan = LocalPathHelper.CreateOrExtendPlan(torrent, download, Settings(), [], fs);
+        Assert.NotNull(plan);
+        Assert.NotNull(plan.Directory);
+        LocalPathHelper.PrepareFile(plan, download.DownloadId, fs);
+        var path = LocalPathHelper.GetFilePath(plan, download.DownloadId);
+        fs.AddFile(path + ".download", new MockFileData("Partial Bezzad download"));
+
+        LocalPathHelper.DeleteFiles(plan, fs);
+
+        Assert.False(fs.File.Exists(path + ".download"));
+        Assert.False(fs.Directory.Exists(Path.GetDirectoryName(path)));
+    }
+
+    [Fact]
     public void DeleteFiles_SingleDownloadRetry_KeepsOwnershipReservation()
     {
         var torrent = Torrent();
