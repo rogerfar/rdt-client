@@ -60,9 +60,7 @@ export class SettingsComponent implements OnInit {
   private savedValues = new Map<string, unknown>();
 
   private rememberSavedValues(): void {
-    this.savedValues = new Map(
-      this.tabs.flatMap((m) => m.settings).map((m) => [m.key, m.value] as [string, unknown]),
-    );
+    this.savedValues = new Map(this.tabs.flatMap((m) => m.settings).map((m) => [m.key, m.value] as [string, unknown]));
   }
 
   public ok(): void {

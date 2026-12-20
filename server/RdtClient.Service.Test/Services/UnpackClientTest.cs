@@ -55,13 +55,14 @@ public class UnpackClientTest : IDisposable
         return zipPath;
     }
 
-    private UnpackClient CreateClient(String fileName, Provider? provider = null, String hash = "")
+    private UnpackClient CreateClient(String fileName, Provider? provider = null, String hash = "", DownloadType type = DownloadType.Torrent)
     {
         var torrent = new Torrent
         {
             RdName = TorrentName,
             ClientKind = provider,
-            Hash = hash
+            Hash = hash,
+            Type = type
         };
 
         var download = new Download
@@ -125,6 +126,60 @@ public class UnpackClientTest : IDisposable
         Assert.Null(client.Error);
         Assert.Equal(100, client.Progess);
         Assert.Equal(content, await File.ReadAllBytesAsync(Path.Combine(_root, TorrentName, "a.bin")));
+    }
+
+    [Fact]
+    public async Task Start_Zip_ReportsTheBytesExtracted()
+    {
+        CreateZip("archive.zip", ("movie.mkv", RandomBytes(3 * 1024 * 1024 + 17)), ("Subs/en.srt", RandomBytes(1000)));
+
+        var client = CreateClient("archive.zip");
+
+        Assert.Equal(0, client.BytesTotal);
+
+        client.Start();
+        await WaitUntilFinished(client);
+
+        Assert.Null(client.Error);
+        Assert.Equal(3 * 1024 * 1024 + 17 + 1000, client.BytesTotal);
+        Assert.Equal(client.BytesTotal, client.BytesDone);
+    }
+
+    [Fact]
+    public async Task Start_ZipWithEntryOutsideTheDestination_SetsErrorAndWritesNothingOutside()
+    {
+        CreateZip("archive.zip", ("ok.txt", RandomBytes(10)), ("../../escaped.txt", RandomBytes(10)));
+
+        var client = CreateClient("archive.zip");
+
+        client.Start();
+        await WaitUntilFinished(client);
+
+        Assert.NotNull(client.Error);
+        Assert.False(File.Exists(Path.GetFullPath(Path.Combine(_root, TorrentName, "../../escaped.txt"))));
+    }
+
+    [Fact]
+    public async Task Start_DirectDownloadMultiPartRar_DeletesEveryVolume()
+    {
+        // The other volumes of a direct download are downloads of their own, which nothing else removes.
+        var dir = Path.Combine(_root, TorrentName);
+        ZipFile.ExtractToDirectory(TestData("split-rar.zip"), dir);
+
+        var first = Path.Combine(dir, "split.rar");
+        var second = Path.Combine(dir, "split.r00");
+
+        Assert.True(File.Exists(first) && File.Exists(second));
+
+        var client = CreateClient("split.rar", type: DownloadType.Ddl);
+
+        client.Start();
+        await WaitUntilFinished(client);
+
+        Assert.Null(client.Error);
+        Assert.Equal(await File.ReadAllBytesAsync(TestData("payload.bin")), await File.ReadAllBytesAsync(Path.Combine(_root, TorrentName, "payload.bin")));
+        Assert.False(File.Exists(first));
+        Assert.False(File.Exists(second));
     }
 
     private static String TestData(String name)

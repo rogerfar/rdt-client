@@ -158,7 +158,7 @@ public class TorrentRunnerPauseTest : IAsyncLifetime
         return new(Mock.Of<ILogger<TorrentRunner>>(),
                    torrents,
                    new(new(CreateContext())),
-                   new(null!, torrents),
+                   new(null!, torrents, new PremiumizeProgressTracker()),
                    Mock.Of<IHttpClientFactory>(),
                    new RateLimitCoordinator(),
                    _settings,

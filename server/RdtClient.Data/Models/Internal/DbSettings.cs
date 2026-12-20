@@ -84,6 +84,14 @@ Supports the following parameters:
     [Description("When a torrent file or magnet is added, create a copy in this directory.")]
     public String? CopyAddedTorrents { get; set; } = null;
 
+    [DisplayName("Direct download waiting webhook")]
+    [Description("Discord-compatible webhook URL called when a direct-download item is added and is waiting for its hoster links.")]
+    public String? DdlWaitingWebhook { get; set; } = null;
+
+    [DisplayName("Direct download host preference")]
+    [Description("Comma-separated hosts, most preferred first (e.g. nitroflare,rapidgator). When a post lists several mirrors, the host with the most parts is kept; this order breaks ties. Leave empty to use the DDL_HOST_PREFERENCE environment variable, or else rapidgator,nitroflare,ddownload,1fichier,katfile,fikper.")]
+    public String? DdlHostPreference { get; set; } = null;
+
     [DisplayName("Tracker enrichment list")]
     [Description("Optional. Specify the URL of a tracker list file to be appended to magnet links and torrent files.")]
     public String? TrackerEnrichmentList { get; set; } = null;
@@ -117,8 +125,12 @@ public class DbSettingsDownloadClient
     public String MappedPath { get; set; } = @"C:\Downloads";
 
     [DisplayName("Download speed (in MB/s) (only used for the Bezzad Downloader)")]
-    [Description("Maximum download speed in MB/s, applied per concurrent download (not a global limit). The effective total ceiling is this value multiplied by the 'Maximum parallel downloads' setting. For example, 40 with 2 parallel downloads is roughly 80 MB/s total, and 40 with 4 parallel downloads is roughly 160 MB/s total, so overall throughput can appear to exceed the value set here. When set to 0 unlimited speed is used.")]
+    [Description("Maximum download speed in MB/s. By default this is applied per concurrent download (not a global limit), so the effective total ceiling is this value multiplied by the 'Maximum parallel downloads' setting: for example, 40 with 2 parallel downloads is roughly 80 MB/s total. Enable 'Share download speed across all downloads' below to make it a total limit instead. When set to 0 unlimited speed is used.")]
     public Int32 MaxSpeed { get; set; } = 0;
+
+    [DisplayName("Share download speed across all downloads (only used for the Bezzad Downloader)")]
+    [Description("When enabled, the download speed above is a total for all active downloads combined, split evenly between them and rebalanced as downloads start and finish. When disabled, each download gets the full speed above.")]
+    public Boolean MaxSpeedShared { get; set; } = false;
 
     [DisplayName("Download speed slider maximum (in MB/s) (only used for the Bezzad Downloader)")]
     [Description("Upper bound of the download speed slider shown on the Torrents page when the Bezzad Downloader is selected. Set this to roughly your line speed.")]
