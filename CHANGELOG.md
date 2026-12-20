@@ -5,7 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Direct downloads from file hosts (Rapidgator, Nitroflare, DDownload, 1fichier, …) through Real-Debrid or AllDebrid. Links can be pasted under Add → Direct links, or Sonarr/Radarr can grab releases from a Newznab indexer bridge whose stand-in NZB creates an item that waits for links (item page, `/ddl` page or API). One host is picked by completeness and the new *Direct download host preference* setting (or `DDL_HOST_PREFERENCE`), with the other hosts kept as mirrors and fallbacks, and multi-part RAR archives are extracted once every part is downloaded. See the README for details.
+- Optional Discord-compatible webhook when a direct download starts waiting for links.
+- Downloads show their last error, the next retry time and the attempt count while they wait to be retried.
+
+### Changed
+- The torrent list keeps its column widths steady while downloads update, shows the download type, and opens an item when you click anywhere on its row.
+- Unpacking progress is reported in bytes, so the overall progress of an item stays accurate while it unpacks.
+
 ### Fixed
+- Fixed the Docker healthcheck returning curl's exit code instead of 1 when the app is unhealthy.
+- Fixed hybrid (BitTorrent v1 + v2) torrent files with mismatched padding being rejected when added.
 - Fixed TorBox torrents failing with "TorBox API did not return torrent ID" and "DIFF_ISSUE: Download already queued" when all TorBox active slots are in use. Queued adds are now tracked by hash, started when a slot frees up, and deleted through the TorBox queue.
 - TorBox torrents that are not yet listed by TorBox, or were created less than 15 minutes ago, are no longer removed by AutoDelete.
 - The torrent lifetime of TorBox torrents no longer runs while TorBox holds the download in its queue, and is measured from when TorBox starts the download.
