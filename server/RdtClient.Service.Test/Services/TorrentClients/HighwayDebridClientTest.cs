@@ -616,6 +616,44 @@ public class HighwayDebridClientTest
     }
 
     [Fact]
+    public void GetSymlinkPath_WhenSameFileNameInSeveralFolders_UsesFileIdFromLink()
+    {
+        // Audiobook packs reuse names like "Track 001.mp3" in every folder; the file id in the link tells them apart.
+        var torrent = new Torrent
+        {
+            Type = DownloadType.Torrent,
+            RdName = "Some.Audiobook",
+            RdHost = "TORRENT/Some.Audiobook",
+            RdFiles = JsonSerializer.Serialize(new List<DebridClientFile>
+            {
+                new()
+                {
+                    Id = 3,
+                    Path = "Some.Audiobook/Book 1/Track 001.mp3",
+                    Selected = true
+                },
+                new()
+                {
+                    Id = 7,
+                    Path = "Some.Audiobook/Book 2/Track 001.mp3",
+                    Selected = true
+                }
+            })
+        };
+
+        var download = new Download
+        {
+            Path = "highway://4213/torrent/7",
+            Link = "highway://4213/torrent/7",
+            FileName = "Track 001.mp3"
+        };
+
+        var path = HighwayDebridClient.GetSymlinkPath(torrent, download);
+
+        Assert.Equal("TORRENT/Some.Audiobook/Book 2/Track 001.mp3", path!.Replace('\\', '/'));
+    }
+
+    [Fact]
     public void GetSymlinkPath_LeavesAlreadyMountRelativePathUntouched()
     {
         var torrent = new Torrent

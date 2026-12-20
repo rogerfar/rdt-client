@@ -33,6 +33,48 @@ public class DirectDownloadHelperTest
     }
 
     [Fact]
+    public void ParseStandIn_RegularNzbWithDoctype_ReturnsNull()
+    {
+        // Real NZBs start with the newzbin DOCTYPE; they must still be added as NZBs, not fail to parse.
+        var nzb = """
+                  <?xml version="1.0" encoding="iso-8859-1" ?>
+                  <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
+                  <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+                    <head>
+                      <meta type="title">Some.Release</meta>
+                    </head>
+                    <file poster="poster@example.com" date="1700000000" subject="Some.Release.part01.rar">
+                      <groups><group>alt.binaries.example</group></groups>
+                      <segments><segment bytes="102400" number="1">part1@example.com</segment></segments>
+                    </file>
+                  </nzb>
+                  """;
+
+        Assert.Null(DirectDownloadHelper.ParseStandIn(System.Text.Encoding.UTF8.GetBytes(nzb)));
+    }
+
+    [Fact]
+    public void ParseStandIn_StandInWithDoctype_ReadsPost()
+    {
+        var nzb = """
+                  <?xml version="1.0" encoding="UTF-8"?>
+                  <!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
+                  <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+                    <head>
+                      <meta type="name">Movie.2026.1080p</meta>
+                      <meta type="x-ddl-post">https://example.com/movie-2026-1080p/</meta>
+                    </head>
+                  </nzb>
+                  """;
+
+        var result = DirectDownloadHelper.ParseStandIn(System.Text.Encoding.UTF8.GetBytes(nzb));
+
+        Assert.NotNull(result);
+        Assert.Equal("https://example.com/movie-2026-1080p/", result.PostUrl);
+        Assert.Equal("Movie.2026.1080p", result.Title);
+    }
+
+    [Fact]
     public void ParseStandIn_ReturnsNullForRegularNzb()
     {
         var nzb = Encoding.UTF8.GetBytes("""

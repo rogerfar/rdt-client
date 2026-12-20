@@ -377,19 +377,16 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
 
         var directory = DownloadHelper.RemoveInvalidPathChars(torrent.RdName);
 
-        var matchingTorrentFiles = torrent.Files.Where(m => m.Path.EndsWith(fileName)).Where(m => !String.IsNullOrWhiteSpace(m.Path)).ToList();
-
-        if (matchingTorrentFiles.Count == 0)
-        {
-            throw new($"Could not find file {fileName} in {torrent.RdName}");
-        }
+        // Use the same lookup as the download path, so a file name shared by several files resolves to the same file.
+        var matchingTorrentFile = DownloadHelper.FindTorrentFile(torrent, download, fileName) ??
+                                  throw new($"Could not find file {fileName} in {torrent.RdName}");
 
         // Torrents with a single file in them don't need to have the `RdName` added
         if (torrent.Files.Count == 1)
         {
-            return matchingTorrentFiles[0].Path;
+            return matchingTorrentFile.Path;
         }
 
-        return Path.Combine(directory, matchingTorrentFiles[0].Path);
+        return Path.Combine(directory, matchingTorrentFile.Path);
     }
 }
