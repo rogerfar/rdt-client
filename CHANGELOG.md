@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.146] - 2026-12-20
 ### Fixed
 - Fixed Premiumize torrents being reported as stalled while downloading. Stall detection now uses Premiumize progress over time (stalled after 20 minutes without progress) instead of seeders, which Premiumize does not provide. The qBittorrent API reports a placeholder size for Premiumize transfers so tools like Cleanuparr see progress, and the web UI shows an estimated %/min instead of a speed.
 - Fixed the provider (`ClientKind`) not being saved when torrent data was updated, so provider-specific behavior was lost after a reload from the database.
