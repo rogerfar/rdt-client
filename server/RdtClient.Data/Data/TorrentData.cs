@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
+using RdtClient.Data.Models.Internal;
 
 namespace RdtClient.Data.Data;
 
@@ -73,6 +74,9 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
                                    DownloadClient downloadClient,
                                    Torrent torrent)
     {
+        // A pinned torrent keeps its provider. Anything else, including a retry, starts again from the top of the list.
+        var pinned = ProviderFailoverState.Parse(torrent.ProviderFailover).Pinned;
+
         var newTorrent = new Torrent
         {
             TorrentId = Guid.NewGuid(),
@@ -99,6 +103,8 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
             Lifetime = torrent.Lifetime,
             RdStatus = torrent.RdStatus,
             RdName = torrent.RdName,
+            ClientKind = pinned ? torrent.ClientKind : null,
+            ProviderFailover = pinned ? torrent.ProviderFailover : null,
             Payload = String.IsNullOrWhiteSpace(fileOrMagnetContents)
                 ? null
                 : new()
@@ -146,6 +152,12 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
             return;
         }
 
+        // The torrent moved to another provider, or was reset, after this copy was read: its provider data is out of date.
+        if (dbTorrent.RdId != torrent.RdId)
+        {
+            return;
+        }
+
         dbTorrent.ClientKind = torrent.ClientKind;
         dbTorrent.RdName = torrent.RdName;
         dbTorrent.RdSize = torrent.RdSize;
@@ -159,7 +171,7 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
         dbTorrent.RdSpeed = torrent.RdSpeed;
         dbTorrent.RdSeeders = torrent.RdSeeders;
         dbTorrent.RdFiles = torrent.RdFiles;
-        dbTorrent.ClientKind = torrent.ClientKind;
+        dbTorrent.RdProgressChanged = torrent.RdProgressChanged;
 
         await dataContext.SaveChangesAsync();
     }
@@ -174,6 +186,69 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
         }
 
         dbTorrent.RdId = rdId;
+
+        await dataContext.SaveChangesAsync();
+    }
+
+    public async Task UpdateProviderAdded(Guid torrentId, Provider provider, String? failover, DateTimeOffset added)
+    {
+        var dbTorrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrentId);
+
+        if (dbTorrent == null)
+        {
+            return;
+        }
+
+        dbTorrent.ClientKind = provider;
+        dbTorrent.ProviderFailover = failover;
+        dbTorrent.ProviderAdded = added;
+        dbTorrent.RdProgressChanged = added;
+
+        await dataContext.SaveChangesAsync();
+    }
+
+    public async Task UpdateProviderFailover(Guid torrentId, String? failover)
+    {
+        var dbTorrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrentId);
+
+        if (dbTorrent == null)
+        {
+            return;
+        }
+
+        dbTorrent.ProviderFailover = failover;
+
+        await dataContext.SaveChangesAsync();
+    }
+
+    public async Task MoveToProvider(Guid torrentId, Provider provider, String? failover)
+    {
+        var dbTorrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrentId);
+
+        if (dbTorrent == null)
+        {
+            return;
+        }
+
+        // Reset to queued so the runner adds it to the new provider. RdName stays so the list still shows a name.
+        dbTorrent.ClientKind = provider;
+        dbTorrent.ProviderFailover = failover;
+        dbTorrent.ProviderAdded = null;
+        dbTorrent.RdProgressChanged = null;
+        dbTorrent.RdId = null;
+        dbTorrent.RdSize = null;
+        dbTorrent.RdHost = null;
+        dbTorrent.RdSplit = null;
+        dbTorrent.RdProgress = null;
+        dbTorrent.RdStatus = TorrentStatus.Queued;
+        dbTorrent.RdStatusRaw = null;
+        dbTorrent.RdAdded = null;
+        dbTorrent.RdEnded = null;
+        dbTorrent.RdSpeed = null;
+        dbTorrent.RdSeeders = null;
+        dbTorrent.RdFiles = null;
+        dbTorrent.FilesSelected = null;
+        dbTorrent.Error = null;
 
         await dataContext.SaveChangesAsync();
     }

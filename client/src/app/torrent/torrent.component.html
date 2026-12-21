@@ -228,6 +228,10 @@
         </div>
         <div style="flex: 1 1 0">
           <div class="field">
+            <label class="label">Provider</label>
+            {{ torrent.provider ?? "Not added to a provider yet" }}
+          </div>
+          <div class="field">
             <label class="label">Real-Debrid ID</label>
             {{ torrent.rdId }}
           </div>

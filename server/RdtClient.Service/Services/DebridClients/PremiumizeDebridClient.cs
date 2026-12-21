@@ -49,6 +49,8 @@ public class PremiumizeDebridClient(
         return await CreatePremiumizeNetTransfer(() => GetClient().Transfers.CreateAsync(bytes, ""), "torrent file");
     }
 
+    public Boolean SupportsNzb => true;
+
     public async Task<String> AddNzbLink(String nzbLink)
     {
         return await CreatePremiumizeNetTransfer(() => GetClient().Transfers.CreateAsync(nzbLink, ""), "NZB link");
@@ -235,7 +237,7 @@ public class PremiumizeDebridClient(
 
     private String GetApiKey()
     {
-        var apiKey = settings.Current.Provider.ApiKey;
+        var apiKey = settings.Current.Provider.GetApiKey(Provider.Premiumize);
 
         if (String.IsNullOrWhiteSpace(apiKey))
         {

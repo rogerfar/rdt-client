@@ -315,7 +315,7 @@ public class RealDebridDebridClient(ILogger<RealDebridDebridClient> logger, IHtt
     {
         try
         {
-            var apiKey = settings.Current.Provider.ApiKey;
+            var apiKey = settings.Current.Provider.GetApiKey(Provider.RealDebrid);
 
             if (String.IsNullOrWhiteSpace(apiKey))
             {

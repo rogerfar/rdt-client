@@ -14,6 +14,17 @@ public interface IDebridClient
     Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash);
 
     /// <summary>
+    ///     Whether <see cref="GetAvailableFiles" /> tells if the provider has a torrent cached. An empty result from a provider
+    ///     without a cache check says nothing.
+    /// </summary>
+    Boolean SupportsCacheCheck => false;
+
+    /// <summary>
+    ///     Whether the provider accepts NZBs. The others throw <see cref="NotSupportedException" /> from AddNzbFile and AddNzbLink.
+    /// </summary>
+    Boolean SupportsNzb => false;
+
+    /// <summary>
     ///     Tell the debrid provider which files to download.
     /// </summary>
     /// <remark>

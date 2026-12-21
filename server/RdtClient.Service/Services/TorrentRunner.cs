@@ -49,6 +49,12 @@ public class TorrentRunner(
         if (settingsCopy != null)
         {
             settingsCopy.Provider.ApiKey = "*****";
+
+            foreach (var (_, account) in settingsCopy.Provider.Additional.GetAll())
+            {
+                account.ApiKey = "*****";
+            }
+
             settingsCopy.DownloadClient.Aria2cSecret = "*****";
             settingsCopy.DownloadClient.DownloadStationPassword = "*****";
 
@@ -98,9 +104,9 @@ public class TorrentRunner(
 
     public async Task Tick()
     {
-        if (String.IsNullOrWhiteSpace(settings.Current.Provider.ApiKey))
+        if (settings.Current.Provider.GetEnabledProviders().Count == 0)
         {
-            Log($"No RealDebridApiKey set in settings");
+            Log("No provider API key set in settings");
 
             return;
         }
@@ -390,7 +396,7 @@ public class TorrentRunner(
         // Process torrent lifetime
         foreach (var torrent in allTorrents.Where(m => m.Downloads.Count == 0 && m.Completed == null && m.Lifetime > 0))
         {
-            var lifetimeStart = GetLifetimeStart(torrent, settings.Current.Provider.Provider);
+            var lifetimeStart = GetLifetimeStart(torrent, torrent.ClientKind ?? settings.Current.Provider.Provider);
 
             if (lifetimeStart == null || lifetimeStart.Value.AddMinutes(torrent.Lifetime) > DateTime.UtcNow)
             {
@@ -447,6 +453,11 @@ public class TorrentRunner(
                     }
                     catch (Exception ex)
                     {
+                        if (await torrents.FailoverAfterAddError(torrent, ex.Message))
+                        {
+                            continue;
+                        }
+
                         await torrents.UpdateComplete(torrent.TorrentId, $"Could not add to provider: {ex.Message}", DateTimeOffset.Now, true);
                         logger.LogWarning(ex, "Could not dequeue torrent {torrentId}", torrent.TorrentId);
                     }
@@ -804,6 +815,12 @@ public class TorrentRunner(
                 }
 
                 Log("Processing", torrent);
+
+                // Moves it to the next provider if it isn't cached, has stalled or has errored.
+                if (await torrents.CheckProviderFailover(torrent))
+                {
+                    continue;
+                }
 
                 // If torrent is erroring out on the debrid side.
                 if (torrent.RdStatus == TorrentStatus.Error)

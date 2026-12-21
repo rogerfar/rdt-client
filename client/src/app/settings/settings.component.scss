@@ -1,0 +1,52 @@
+.provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.provider-row {
+  margin-bottom: 0 !important;
+  padding: 0.75rem 1rem;
+}
+
+.provider-row-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.drag-handle {
+  cursor: grab;
+}
+
+.provider-rank {
+  min-width: 4.5rem;
+}
+
+.provider-actions {
+  margin-left: auto;
+  margin-bottom: 0;
+
+  .button {
+    margin-bottom: 0;
+  }
+}
+
+.add-provider {
+  border-style: dashed;
+}
+
+.cdk-drag-preview {
+  box-shadow: 0 0.5em 1em -0.125em rgba(10, 10, 10, 0.2);
+}
+
+.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+
+.cdk-drag-animating,
+.provider-list.cdk-drop-list-dragging .provider-row:not(.cdk-drag-placeholder) {
+  transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+}

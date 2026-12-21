@@ -63,6 +63,22 @@ public class Torrent
     public TorrentPayload? Payload { get; set; }
 
     public Provider? ClientKind { get; set; }
+
+    /// <summary>
+    ///     A <see cref="Internal.ProviderFailoverState" /> as JSON: the providers this torrent was tried on.
+    /// </summary>
+    public String? ProviderFailover { get; set; }
+
+    /// <summary>
+    ///     When the torrent was added to its current provider.
+    /// </summary>
+    public DateTimeOffset? ProviderAdded { get; set; }
+
+    /// <summary>
+    ///     When the progress on the provider last changed, to detect a stalled torrent.
+    /// </summary>
+    public DateTimeOffset? RdProgressChanged { get; set; }
+
     public String? RdId { get; set; }
     public String? RdName { get; set; }
     public Int64? RdSize { get; set; }

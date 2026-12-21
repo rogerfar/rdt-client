@@ -55,21 +55,33 @@ public class Torrents(
         ReferenceHandler = ReferenceHandler.IgnoreCycles
     };
 
-    private IDebridClient DebridClient
+    private Provider PrimaryProvider => settings.Current.Provider.Provider;
+
+    protected virtual IDebridClient DebridClientFor(Provider provider)
     {
-        get
+        return provider switch
         {
-            return settings.Current.Provider.Provider switch
-            {
-                Provider.Premiumize => premiumizeDebridClient,
-                Provider.RealDebrid => realDebridDebridClient,
-                Provider.AllDebrid => allDebridDebridClient,
-                Provider.DebridLink => debridLinkClient,
-                Provider.TorBox => torBoxDebridClient,
-                Provider.HIGHWAY => highwayDebridClient,
-                _ => throw new("Invalid Provider")
-            };
-        }
+            Provider.Premiumize => premiumizeDebridClient,
+            Provider.RealDebrid => realDebridDebridClient,
+            Provider.AllDebrid => allDebridDebridClient,
+            Provider.DebridLink => debridLinkClient,
+            Provider.TorBox => torBoxDebridClient,
+            Provider.HIGHWAY => highwayDebridClient,
+            _ => throw new("Invalid Provider")
+        };
+    }
+
+    /// <summary>
+    ///     Older torrents have no ClientKind and are on the primary provider.
+    /// </summary>
+    private Provider ProviderOf(Torrent torrent)
+    {
+        return torrent.ClientKind ?? PrimaryProvider;
+    }
+
+    private IDebridClient ClientFor(Torrent torrent)
+    {
+        return DebridClientFor(ProviderOf(torrent));
     }
 
     public virtual (Int64 Speed, Int64 BytesTotal, Int64 BytesDone) GetDownloadStats(Guid downloadId)
@@ -662,26 +674,57 @@ public class Torrents(
 
         logger.LogDebug("Adding {hash} to debrid provider {torrentInfo}", torrent.Hash, torrent.ToLog());
 
+        var (provider, failover) = await ChooseProvider(torrent);
+        var debridClient = DebridClientFor(provider);
+
+        logger.LogDebug("Adding {hash} to {provider}", torrent.Hash, provider);
+
         await RealDebridUpdateLock.WaitAsync();
 
         try
         {
             String id;
 
-            if (torrent.Type == DownloadType.Nzb)
+            try
             {
-                id = torrent.IsFile
-                    ? await DebridClient.AddNzbFile(Convert.FromBase64String(payloadContent), torrent.RdName)
-                    : await DebridClient.AddNzbLink(payloadContent);
+                if (torrent.Type == DownloadType.Nzb)
+                {
+                    id = torrent.IsFile
+                        ? await debridClient.AddNzbFile(Convert.FromBase64String(payloadContent), torrent.RdName)
+                        : await debridClient.AddNzbLink(payloadContent);
+                }
+                else
+                {
+                    id = torrent.IsFile
+                        ? await debridClient.AddTorrentFile(Convert.FromBase64String(payloadContent))
+                        : await debridClient.AddTorrentMagnet(payloadContent);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                id = torrent.IsFile
-                    ? await DebridClient.AddTorrentFile(Convert.FromBase64String(payloadContent))
-                    : await DebridClient.AddTorrentMagnet(payloadContent);
+                // Tells FailoverAfterAddError which provider refused it.
+                torrent.ClientKind = provider;
+                torrent.ProviderFailover = failover;
+
+                // Done here, while the provider updater is locked out, so AutoImport can't pick up the copy first.
+                if (ex is not RateLimitException && GetNextAfterAddError(torrent, provider) != null)
+                {
+                    await RemoveCopyAfterAddError(provider, torrent);
+                }
+
+                throw;
             }
 
+            var now = DateTimeOffset.UtcNow;
+
             await torrentData.UpdateRdId(torrent, id);
+            await torrentData.UpdateProviderAdded(torrent.TorrentId, provider, failover, now);
+
+            torrent.RdId = id;
+            torrent.ClientKind = provider;
+            torrent.ProviderFailover = failover;
+            torrent.ProviderAdded = now;
+            torrent.RdProgressChanged = now;
 
             await UpdateTorrentClientData(torrent);
         }
@@ -691,11 +734,335 @@ public class Torrents(
         }
     }
 
+    /// <summary>
+    ///     The providers this torrent can go to, in priority order. NZBs only go to providers that accept NZBs, unless none does,
+    ///     in which case they keep the old behaviour and fail on the provider.
+    /// </summary>
+    private IList<Provider> GetCandidateProviders(Torrent torrent)
+    {
+        var providers = settings.Current.Provider.GetEnabledProviders();
+
+        if (torrent.Type != DownloadType.Nzb)
+        {
+            return providers;
+        }
+
+        var nzbProviders = providers.Where(m => DebridClientFor(m).SupportsNzb).ToList();
+
+        return nzbProviders.Count > 0 ? nzbProviders : providers;
+    }
+
+    /// <summary>
+    ///     A pinned or moved torrent goes to the provider it already has. A new one goes to the first provider in priority order,
+    ///     skipping any provider whose cache check says it doesn't have the torrent while there are others left to try.
+    /// </summary>
+    private async Task<(Provider Provider, String? Failover)> ChooseProvider(Torrent torrent)
+    {
+        var candidates = GetCandidateProviders(torrent);
+        var state = ProviderFailoverState.Parse(torrent.ProviderFailover);
+
+        if (torrent.ClientKind != null && (state.Pinned || candidates.Contains(torrent.ClientKind.Value)))
+        {
+            return (torrent.ClientKind.Value, torrent.ProviderFailover);
+        }
+
+        var provider = state.Next(candidates) ?? throw new("No debrid provider is set up");
+
+        if (candidates.Count < 2 || !settings.Current.Provider.Failover.NotCached || torrent.Type != DownloadType.Torrent)
+        {
+            return (provider, torrent.ProviderFailover);
+        }
+
+        (provider, _) = await FindCachedProvider(torrent.Hash, candidates, state);
+
+        return (provider, state.Serialize());
+    }
+
+    /// <summary>
+    ///     Walks the providers in priority order and stops at the first one that has the torrent cached or has no cache check.
+    ///     Providers that report it as not cached are added to <paramref name="state" />. When none has it cached, it returns the
+    ///     provider the torrent downloads on.
+    /// </summary>
+    /// <returns>The provider, and its cache check result when it was checked.</returns>
+    private async Task<(Provider Provider, IList<DebridClientAvailableFile>? Files)> FindCachedProvider(String hash,
+                                                                                                         IList<Provider> candidates,
+                                                                                                         ProviderFailoverState state)
+    {
+        var results = new Dictionary<Provider, IList<DebridClientAvailableFile>>();
+        var provider = state.Next(candidates) ?? throw new("No debrid provider is set up");
+
+        while (!state.NotCached.Contains(provider) && DebridClientFor(provider).SupportsCacheCheck)
+        {
+            IList<DebridClientAvailableFile> available;
+
+            try
+            {
+                available = await DebridClientFor(provider).GetAvailableFiles(hash);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not check the {provider} cache for {hash}: {message}", provider, hash, ex.Message);
+
+                return (provider, []);
+            }
+
+            if (available.Count > 0)
+            {
+                return (provider, available);
+            }
+
+            logger.LogDebug("{hash} is not cached on {provider}", hash, provider);
+
+            results[provider] = available;
+            state.NotCached.Add(provider);
+            provider = state.Next(candidates)!.Value;
+        }
+
+        return (provider, results.GetValueOrDefault(provider));
+    }
+
+    /// <summary>
+    ///     Why the torrent should leave its provider, with the failover state to store, or null when it stays.
+    /// </summary>
+    private (String Reason, ProviderFailoverState State)? GetFailoverReason(Torrent torrent)
+    {
+        if (torrent.Type == DownloadType.Ddl || torrent.Completed != null || torrent.Downloads.Count > 0 || torrent.RdId == null)
+        {
+            return null;
+        }
+
+        var state = ProviderFailoverState.Parse(torrent.ProviderFailover);
+
+        if (state.Pinned || GetCandidateProviders(torrent).Count < 2)
+        {
+            return null;
+        }
+
+        var provider = ProviderOf(torrent);
+
+        if (torrent.RdStatus == TorrentStatus.Error)
+        {
+            state.Failed.Add(provider);
+
+            return ($"error on {provider}: {torrent.RdStatusRaw}", state);
+        }
+
+        // The timeouts are only judged on provider data read after they ran out. Without it, a slow poll or a rate limit makes a
+        // torrent look unfinished or stalled when the provider is done with it.
+        if (!runnerState.ProviderPolled.TryGetValue(provider, out var polled))
+        {
+            return null;
+        }
+
+        var failoverSettings = settings.Current.Provider.Failover;
+
+        if (failoverSettings.NotCached &&
+            torrent.Type == DownloadType.Torrent &&
+            !state.NotCached.Contains(provider) &&
+            torrent.RdStatus is (TorrentStatus.Queued or TorrentStatus.Processing or TorrentStatus.Downloading) &&
+            torrent.ProviderAdded != null &&
+            torrent.ProviderAdded.Value.AddSeconds(Math.Max(failoverSettings.CacheCheckTimeout, 0)) < polled)
+        {
+            state.NotCached.Add(provider);
+
+            return ($"not cached on {provider}", state);
+        }
+
+        var lastProgress = torrent.RdProgressChanged ?? torrent.ProviderAdded;
+
+        if (failoverSettings.StallTimeout > 0 &&
+            torrent.RdStatus == TorrentStatus.Downloading &&
+            lastProgress != null &&
+            lastProgress.Value.AddMinutes(failoverSettings.StallTimeout) < polled)
+        {
+            state.Failed.Add(provider);
+
+            return ($"stalled on {provider} for {failoverSettings.StallTimeout} minutes", state);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Moves a torrent to its next provider when the current one does not have it cached, stalled or reported an error.
+    /// </summary>
+    /// <returns>True when the torrent was moved and is queued again.</returns>
+    public virtual async Task<Boolean> CheckProviderFailover(Torrent torrent)
+    {
+        // Decide on the copy the runner has first, so the lock is only taken when a torrent is likely to move.
+        if (GetFailoverReason(torrent) == null)
+        {
+            return false;
+        }
+
+        // The provider updater writes torrents while it holds this lock. Taking it, and reading the torrent again, means a move
+        // can't be overwritten by a poll that started before it, and the decision is made on the latest provider data.
+        await RealDebridUpdateLock.WaitAsync();
+
+        try
+        {
+            var current = await torrentData.GetById(torrent.TorrentId);
+
+            if (current == null)
+            {
+                return false;
+            }
+
+            var failover = GetFailoverReason(current);
+
+            if (failover == null)
+            {
+                return false;
+            }
+
+            var (reason, state) = failover.Value;
+            var provider = ProviderOf(current);
+            var next = state.Next(GetCandidateProviders(current));
+
+            if (next == null || next == provider)
+            {
+                // Nowhere to move it. Save the state anyway so the same check doesn't fire again on the next tick.
+                Log($"Torrent is {reason}, no other provider to try, keeping it on {provider}", current);
+
+                await torrentData.UpdateProviderFailover(current.TorrentId, state.Serialize());
+
+                return false;
+            }
+
+            logger.LogInformation("Torrent {name} is {reason}, moving it to {next} {torrentInfo}", current.RdName, reason, next, current.ToLog());
+
+            try
+            {
+                await DebridClientFor(provider).Delete(current);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not remove the torrent from {provider}: {message} {torrentInfo}", provider, ex.Message, current.ToLog());
+            }
+
+            await torrentData.MoveToProvider(current.TorrentId, next.Value, state.Serialize());
+
+            return true;
+        }
+        finally
+        {
+            RealDebridUpdateLock.Release();
+        }
+    }
+
+    /// <summary>
+    ///     The provider a torrent moves to when <paramref name="provider" /> refused it, with the failover state to store.
+    /// </summary>
+    private (Provider Next, ProviderFailoverState State)? GetNextAfterAddError(Torrent torrent, Provider provider)
+    {
+        var state = ProviderFailoverState.Parse(torrent.ProviderFailover);
+        var candidates = GetCandidateProviders(torrent);
+
+        if (state.Pinned || candidates.Count < 2 || torrent.Type == DownloadType.Ddl)
+        {
+            return null;
+        }
+
+        state.Failed.Add(provider);
+
+        var next = state.Next(candidates);
+
+        if (next == null || next == provider)
+        {
+            return null;
+        }
+
+        return (next.Value, state);
+    }
+
+    /// <summary>
+    ///     A provider can create the torrent and still return an error, for example when the response times out. The torrent is
+    ///     about to move to another provider, so remove that copy: otherwise it stays there, and AutoImport adds it a second time.
+    ///     A copy that another torrent in the list already uses is left alone.
+    /// </summary>
+    private async Task RemoveCopyAfterAddError(Provider provider, Torrent torrent)
+    {
+        if (torrent.Type != DownloadType.Torrent || String.IsNullOrWhiteSpace(torrent.Hash))
+        {
+            return;
+        }
+
+        try
+        {
+            var client = DebridClientFor(provider);
+            var providerTorrents = await client.GetDownloads();
+
+            var copies = providerTorrents.Where(m => !String.IsNullOrWhiteSpace(m.Id) && String.Equals(m.Hash, torrent.Hash, StringComparison.OrdinalIgnoreCase))
+                                         .ToList();
+
+            if (copies.Count == 0)
+            {
+                return;
+            }
+
+            var tracked = (await torrentData.Get()).Where(m => m.RdId != null && ProviderOf(m) == provider)
+                                                   .Select(m => m.RdId!)
+                                                   .ToHashSet();
+
+            foreach (var copy in copies.Where(m => !tracked.Contains(m.Id)))
+            {
+                logger.LogInformation("Removing the copy {provider} created before it returned an error {torrentInfo}", provider, torrent.ToLog());
+
+                await client.Delete(new()
+                {
+                    TorrentId = torrent.TorrentId,
+                    Hash = torrent.Hash,
+                    Type = torrent.Type,
+                    ClientKind = provider,
+                    RdId = copy.Id
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not check {provider} for a copy of the torrent: {message} {torrentInfo}", provider, ex.Message, torrent.ToLog());
+        }
+    }
+
+    /// <summary>
+    ///     Moves a torrent that could not be added to its provider to the next provider.
+    /// </summary>
+    /// <returns>True when the torrent was moved and is queued again.</returns>
+    public virtual async Task<Boolean> FailoverAfterAddError(Torrent torrent, String error)
+    {
+        var provider = ProviderOf(torrent);
+        var failover = GetNextAfterAddError(torrent, provider);
+
+        if (failover == null)
+        {
+            return false;
+        }
+
+        var (next, state) = failover.Value;
+
+        logger.LogInformation("Could not add torrent {name} to {provider} ({error}), moving it to {next} {torrentInfo}", torrent.RdName, provider, error, next, torrent.ToLog());
+
+        await torrentData.MoveToProvider(torrent.TorrentId, next, state.Serialize());
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The files of a torrent as the provider it would be added to reports them: with failover on, that is the first provider
+    ///     with it cached, as <see cref="ChooseProvider" /> picks it.
+    /// </summary>
     public async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
     {
-        var result = await DebridClient.GetAvailableFiles(hash);
+        var providers = settings.Current.Provider.GetEnabledProviders();
 
-        return result;
+        if (providers.Count < 2 || !settings.Current.Provider.Failover.NotCached)
+        {
+            return await DebridClientFor(providers.Count > 0 ? providers[0] : PrimaryProvider).GetAvailableFiles(hash);
+        }
+
+        var (provider, files) = await FindCachedProvider(hash, providers, new());
+
+        return files ?? await DebridClientFor(provider).GetAvailableFiles(hash);
     }
 
     public async Task<Boolean> SelectFiles(Guid torrentId)
@@ -707,7 +1074,7 @@ public class Torrents(
             return true;
         }
 
-        var selected = await DebridClient.SelectFiles(torrent);
+        var selected = await ClientFor(torrent).SelectFiles(torrent);
 
         if (selected == null)
         {
@@ -733,7 +1100,7 @@ public class Torrents(
             return;
         }
 
-        var downloadInfos = await DebridClient.GetDownloadInfos(torrent);
+        var downloadInfos = await ClientFor(torrent).GetDownloadInfos(torrent);
 
         if (downloadInfos == null)
         {
@@ -861,7 +1228,7 @@ public class Torrents(
 
             try
             {
-                await DebridClient.Delete(torrent);
+                await ClientFor(torrent).Delete(torrent);
             }
             catch
             {
@@ -921,7 +1288,7 @@ public class Torrents(
             }
         }
 
-        var (unrestrictedLink, fileName) = await DebridClient.UnrestrictWithFileName(download.Torrent!, download.Path);
+        var (unrestrictedLink, fileName) = await ClientFor(download.Torrent!).UnrestrictWithFileName(download.Torrent!, download.Path);
 
         await downloads.UpdateUnrestrictedLink(downloadId, unrestrictedLink);
 
@@ -935,7 +1302,7 @@ public class Torrents(
             return null;
         }
 
-        var downloadInfos = await DebridClient.GetDownloadInfos(download.Torrent);
+        var downloadInfos = await ClientFor(download.Torrent).GetDownloadInfos(download.Torrent);
 
         if (downloadInfos == null || downloadInfos.Count == 0)
         {
@@ -979,7 +1346,7 @@ public class Torrents(
 
         Log($"Retrieving filename for", download, download.Torrent!);
 
-        var fileName = await DebridClient.GetFileName(download);
+        var fileName = await ClientFor(download.Torrent!).GetFileName(download);
 
         await downloads.UpdateFileName(downloadId, fileName);
 
@@ -988,7 +1355,7 @@ public class Torrents(
 
     public async Task<Profile> GetProfile()
     {
-        var user = await DebridClient.GetUser();
+        var user = await DebridClientFor(PrimaryProvider).GetUser();
 
         var profile = new Profile
         {
@@ -1009,137 +1376,214 @@ public class Torrents(
     {
         await RealDebridUpdateLock.WaitAsync();
 
-        var torrents = await Get();
+        var allTorrents = await Get();
 
         try
         {
-            var rdTorrents = await DebridClient.GetDownloads();
-            var torrentsByRdId = CreateTorrentLookupByRdId(torrents);
-            var providerTorrentsById = CreateProviderTorrentLookupById(rdTorrents);
+            var providers = GetProvidersToUpdate(allTorrents);
 
-            foreach (var rdTorrent in rdTorrents)
+            foreach (var provider in providers)
             {
-                torrentsByRdId.TryGetValue(rdTorrent.Id, out var torrent);
+                var polled = DateTimeOffset.UtcNow;
 
-                // TorBox migration from storing torrent hash in RdId to torrent ids.
-                if (torrent == null
-                    && Settings.Get.Provider.Provider == Provider.TorBox
-                    && rdTorrent.Type == DownloadType.Torrent
-                    && !String.IsNullOrWhiteSpace(rdTorrent.Hash)
-                    && !String.IsNullOrWhiteSpace(rdTorrent.Id))
+                if (providers.Count > 1 && runnerState.ProviderPollPausedUntil.TryGetValue(provider, out var pausedUntil) && pausedUntil > polled)
                 {
-                    torrent = torrents.FirstOrDefault(localTorrent => localTorrent is { Type: DownloadType.Torrent, ClientKind: null or Provider.TorBox }
-                                                                      && !String.IsNullOrWhiteSpace(localTorrent.Hash)
-                                                                      && !String.IsNullOrWhiteSpace(localTorrent.RdId)
-                                                                      && localTorrent.RdId.Equals(localTorrent.Hash, StringComparison.OrdinalIgnoreCase)
-                                                                      && localTorrent.Hash.Equals(rdTorrent.Hash, StringComparison.OrdinalIgnoreCase));
-
-                    if (torrent != null)
-                    {
-                        if (!String.IsNullOrWhiteSpace(torrent.RdId))
-                        {
-                            torrentsByRdId.Remove(torrent.RdId);
-                        }
-
-                        await torrentData.UpdateRdId(torrent, rdTorrent.Id);
-                        torrent.RdId = rdTorrent.Id;
-                        torrent.ClientKind = Provider.TorBox;
-                        torrentsByRdId[rdTorrent.Id] = torrent;
-
-                        logger.LogInformation("Migrated TorBox torrent RdId from hash to torrent id for {TorrentName} ({Hash}) -> {RdId}",
-                                              torrent.RdName ?? rdTorrent.Filename,
-                                              rdTorrent.Hash,
-                                              rdTorrent.Id);
-                    }
+                    continue;
                 }
 
-                // HIGHWAY promotes a queued spool reference (32-hex id) to a numeric transfer id once a slot frees.
-                if (torrent == null
-                    && Settings.Get.Provider.Provider == Provider.HIGHWAY
-                    && !String.IsNullOrWhiteSpace(rdTorrent.Id)
-                    && Int64.TryParse(rdTorrent.Id, out _)
-                    && !String.IsNullOrWhiteSpace(rdTorrent.Filename))
+                IList<DebridClientTorrent> rdTorrents;
+
+                try
                 {
-                    torrent = torrents.FirstOrDefault(localTorrent => localTorrent.ClientKind is null or Provider.HIGHWAY
-                                                                      && localTorrent.Type == rdTorrent.Type
-                                                                      && !String.IsNullOrWhiteSpace(localTorrent.RdId)
-                                                                      && localTorrent.RdId.Length == 32
-                                                                      && localTorrent.RdId.All(Uri.IsHexDigit)
-                                                                      && String.Equals(localTorrent.RdName, rdTorrent.Filename, StringComparison.OrdinalIgnoreCase));
+                    rdTorrents = await DebridClientFor(provider).GetDownloads();
+                }
+                catch (RateLimitException ex) when (providers.Count > 1)
+                {
+                    // Pause only this provider, so the others are still polled. With one provider the updater pauses itself.
+                    runnerState.ProviderPollPausedUntil[provider] = polled.Add(ex.RetryAfter);
 
-                    if (torrent != null)
-                    {
-                        torrentsByRdId.Remove(torrent.RdId!);
+                    logger.LogWarning("{provider} is rate limited, not polling it for {retryAfter}: {message}", provider, ex.RetryAfter, ex.Message);
 
-                        await torrentData.UpdateRdId(torrent, rdTorrent.Id);
-                        torrent.RdId = rdTorrent.Id;
-                        torrent.ClientKind = Provider.HIGHWAY;
-                        torrentsByRdId[rdTorrent.Id] = torrent;
+                    continue;
+                }
+                catch (Exception ex) when (providers.Count > 1)
+                {
+                    // Skip a provider that is down, so the others still update and AutoDelete leaves its torrents alone.
+                    logger.LogWarning(ex, "Could not get the downloads from {provider}: {message}", provider, ex.Message);
 
-                        logger.LogInformation("Promoted HIGHWAY spool reference to transfer id for {TorrentName} -> {RdId}",
-                                              torrent.RdName ?? rdTorrent.Filename,
-                                              rdTorrent.Id);
-                    }
+                    continue;
                 }
 
-                // Auto import torrents only torrents that have their files selected
-                if (torrent == null && settings.Current.Provider.AutoImport)
-                {
-                    var newTorrent = new Torrent
-                    {
-                        Category = settings.Current.Provider.Default.Category,
-                        DownloadClient = settings.Current.DownloadClient.Client,
-                        LocalPathOptions = LocalPathHelper.GetOptions(settings.Current.DownloadClient),
-                        DownloadAction =
-                            settings.Current.Provider.Default.OnlyDownloadAvailableFiles ? TorrentDownloadAction.DownloadAvailableFiles : TorrentDownloadAction.DownloadAll,
-                        HostDownloadAction = settings.Current.Provider.Default.HostDownloadAction,
-                        FinishedActionDelay = settings.Current.Provider.Default.FinishedActionDelay,
-                        FinishedAction = settings.Current.Provider.Default.FinishedAction,
-                        DownloadMinSize = settings.Current.Provider.Default.MinFileSize,
-                        IncludeRegex = settings.Current.Provider.Default.IncludeRegex,
-                        ExcludeRegex = settings.Current.Provider.Default.ExcludeRegex,
-                        TorrentRetryAttempts = settings.Current.Provider.Default.TorrentRetryAttempts,
-                        DownloadRetryAttempts = settings.Current.Provider.Default.DownloadRetryAttempts,
-                        DeleteOnError = settings.Current.Provider.Default.DeleteOnError,
-                        Lifetime = settings.Current.Provider.Default.TorrentLifetime,
-                        Priority = settings.Current.Provider.Default.Priority > 0 ? settings.Current.Provider.Default.Priority : null,
-                        RdId = rdTorrent.Id
-                    };
+                await UpdateRdData(provider, allTorrents, rdTorrents);
 
-                    if (newTorrent.RdStatus == TorrentStatus.WaitingForFileSelection)
-                    {
-                        continue;
-                    }
-
-                    torrent = await torrentData.Add(rdTorrent.Id, rdTorrent.Hash, null, false, DownloadType.Torrent, settings.Current.DownloadClient.Client, newTorrent);
-                    torrentsByRdId[rdTorrent.Id] = torrent;
-                    torrents.Add(torrent);
-
-                    await UpdateTorrentClientData(torrent, rdTorrent);
-                }
-                else if (torrent != null)
-                {
-                    await UpdateTorrentClientData(torrent, rdTorrent);
-                }
-            }
-
-            foreach (var torrent in torrents.Where(m => m.Type != DownloadType.Ddl))
-            {
-                var rdTorrent = torrent.RdId != null && providerTorrentsById.TryGetValue(torrent.RdId, out var providerTorrent) ? providerTorrent : null;
-
-                if (rdTorrent == null
-                    && settings.Current.Provider.AutoDelete
-                    && torrent.RdStatus != TorrentStatus.Queued
-                    && torrent.RdStatus != TorrentStatus.Finished
-                    && !IsAwaitingTorBoxListing(torrent))
-                {
-                    await Delete(torrent.TorrentId, true, false, true);
-                }
+                runnerState.ProviderPolled[provider] = polled;
             }
         }
         finally
         {
             RealDebridUpdateLock.Release();
+        }
+    }
+
+    /// <summary>
+    ///     The enabled providers, plus any disabled provider that still has torrents and an API key.
+    /// </summary>
+    private List<Provider> GetProvidersToUpdate(IEnumerable<Torrent> torrents)
+    {
+        var providers = settings.Current.Provider.GetEnabledProviders().ToList();
+
+        // A primary provider without an API key is only polled when it is the only one, as before there were several.
+        if (providers.Count == 0)
+        {
+            providers.Add(PrimaryProvider);
+        }
+
+        foreach (var torrent in torrents.Where(m => m.Type != DownloadType.Ddl && m.RdId != null))
+        {
+            var provider = ProviderOf(torrent);
+
+            if (!providers.Contains(provider) && !String.IsNullOrWhiteSpace(settings.Current.Provider.GetApiKey(provider)))
+            {
+                providers.Add(provider);
+            }
+        }
+
+        return providers;
+    }
+
+    private async Task UpdateRdData(Provider provider, IList<Torrent> allTorrents, IList<DebridClientTorrent> rdTorrents)
+    {
+        // Ids are only unique within one provider.
+        var torrents = allTorrents.Where(m => ProviderOf(m) == provider).ToList();
+
+        var torrentsByRdId = CreateTorrentLookupByRdId(torrents);
+        var providerTorrentsById = CreateProviderTorrentLookupById(rdTorrents);
+
+        foreach (var rdTorrent in rdTorrents)
+        {
+            torrentsByRdId.TryGetValue(rdTorrent.Id, out var torrent);
+
+            // TorBox migration from storing torrent hash in RdId to torrent ids.
+            if (torrent == null
+                && provider == Provider.TorBox
+                && rdTorrent.Type == DownloadType.Torrent
+                && !String.IsNullOrWhiteSpace(rdTorrent.Hash)
+                && !String.IsNullOrWhiteSpace(rdTorrent.Id))
+            {
+                torrent = torrents.FirstOrDefault(localTorrent => localTorrent is { Type: DownloadType.Torrent, ClientKind: null or Provider.TorBox }
+                                                                  && !String.IsNullOrWhiteSpace(localTorrent.Hash)
+                                                                  && !String.IsNullOrWhiteSpace(localTorrent.RdId)
+                                                                  && localTorrent.RdId.Equals(localTorrent.Hash, StringComparison.OrdinalIgnoreCase)
+                                                                  && localTorrent.Hash.Equals(rdTorrent.Hash, StringComparison.OrdinalIgnoreCase));
+
+                if (torrent != null)
+                {
+                    if (!String.IsNullOrWhiteSpace(torrent.RdId))
+                    {
+                        torrentsByRdId.Remove(torrent.RdId);
+                    }
+
+                    await torrentData.UpdateRdId(torrent, rdTorrent.Id);
+                    torrent.RdId = rdTorrent.Id;
+                    torrent.ClientKind = Provider.TorBox;
+                    torrentsByRdId[rdTorrent.Id] = torrent;
+
+                    logger.LogInformation("Migrated TorBox torrent RdId from hash to torrent id for {TorrentName} ({Hash}) -> {RdId}",
+                                          torrent.RdName ?? rdTorrent.Filename,
+                                          rdTorrent.Hash,
+                                          rdTorrent.Id);
+                }
+            }
+
+            // HIGHWAY promotes a queued spool reference (32-hex id) to a numeric transfer id once a slot frees.
+            if (torrent == null
+                && provider == Provider.HIGHWAY
+                && !String.IsNullOrWhiteSpace(rdTorrent.Id)
+                && Int64.TryParse(rdTorrent.Id, out _)
+                && !String.IsNullOrWhiteSpace(rdTorrent.Filename))
+            {
+                torrent = torrents.FirstOrDefault(localTorrent => localTorrent.ClientKind is null or Provider.HIGHWAY
+                                                                  && localTorrent.Type == rdTorrent.Type
+                                                                  && !String.IsNullOrWhiteSpace(localTorrent.RdId)
+                                                                  && localTorrent.RdId.Length == 32
+                                                                  && localTorrent.RdId.All(Uri.IsHexDigit)
+                                                                  && String.Equals(localTorrent.RdName, rdTorrent.Filename, StringComparison.OrdinalIgnoreCase));
+
+                if (torrent != null)
+                {
+                    torrentsByRdId.Remove(torrent.RdId!);
+
+                    await torrentData.UpdateRdId(torrent, rdTorrent.Id);
+                    torrent.RdId = rdTorrent.Id;
+                    torrent.ClientKind = Provider.HIGHWAY;
+                    torrentsByRdId[rdTorrent.Id] = torrent;
+
+                    logger.LogInformation("Promoted HIGHWAY spool reference to transfer id for {TorrentName} -> {RdId}",
+                                          torrent.RdName ?? rdTorrent.Filename,
+                                          rdTorrent.Id);
+                }
+            }
+
+            // Auto import torrents only torrents that have their files selected
+            if (torrent == null && settings.Current.Provider.AutoImport)
+            {
+                var newTorrent = new Torrent
+                {
+                    Category = settings.Current.Provider.Default.Category,
+                    DownloadClient = settings.Current.DownloadClient.Client,
+                    LocalPathOptions = LocalPathHelper.GetOptions(settings.Current.DownloadClient),
+                    DownloadAction =
+                        settings.Current.Provider.Default.OnlyDownloadAvailableFiles ? TorrentDownloadAction.DownloadAvailableFiles : TorrentDownloadAction.DownloadAll,
+                    HostDownloadAction = settings.Current.Provider.Default.HostDownloadAction,
+                    FinishedActionDelay = settings.Current.Provider.Default.FinishedActionDelay,
+                    FinishedAction = settings.Current.Provider.Default.FinishedAction,
+                    DownloadMinSize = settings.Current.Provider.Default.MinFileSize,
+                    IncludeRegex = settings.Current.Provider.Default.IncludeRegex,
+                    ExcludeRegex = settings.Current.Provider.Default.ExcludeRegex,
+                    TorrentRetryAttempts = settings.Current.Provider.Default.TorrentRetryAttempts,
+                    DownloadRetryAttempts = settings.Current.Provider.Default.DownloadRetryAttempts,
+                    DeleteOnError = settings.Current.Provider.Default.DeleteOnError,
+                    Lifetime = settings.Current.Provider.Default.TorrentLifetime,
+                    Priority = settings.Current.Provider.Default.Priority > 0 ? settings.Current.Provider.Default.Priority : null,
+                    RdId = rdTorrent.Id,
+                    // Added on the provider directly, so it stays there.
+                    ClientKind = provider,
+                    ProviderFailover = new ProviderFailoverState
+                    {
+                        Pinned = true
+                    }.Serialize()
+                };
+
+                if (newTorrent.RdStatus == TorrentStatus.WaitingForFileSelection)
+                {
+                    continue;
+                }
+
+                torrent = await torrentData.Add(rdTorrent.Id, rdTorrent.Hash, null, false, DownloadType.Torrent, settings.Current.DownloadClient.Client, newTorrent);
+                torrentsByRdId[rdTorrent.Id] = torrent;
+                torrents.Add(torrent);
+                allTorrents.Add(torrent);
+
+                await UpdateTorrentClientData(torrent, rdTorrent);
+            }
+            else if (torrent != null)
+            {
+                await UpdateTorrentClientData(torrent, rdTorrent);
+            }
+        }
+
+        foreach (var torrent in torrents.Where(m => m.Type != DownloadType.Ddl))
+        {
+            var rdTorrent = torrent.RdId != null && providerTorrentsById.TryGetValue(torrent.RdId, out var providerTorrent) ? providerTorrent : null;
+
+            if (rdTorrent == null
+                && settings.Current.Provider.AutoDelete
+                && torrent.RdStatus != TorrentStatus.Queued
+                && torrent.RdStatus != TorrentStatus.Finished
+                && !IsAwaitingTorBoxListing(torrent))
+            {
+                await Delete(torrent.TorrentId, true, false, true);
+            }
         }
     }
 
@@ -1547,7 +1991,14 @@ public class Torrents(
         {
             var originalTorrent = CaptureRdState(torrent);
 
-            await DebridClient.UpdateData(torrent, torrentClientTorrent);
+            await ClientFor(torrent).UpdateData(torrent, torrentClientTorrent);
+
+            // Progress is a whole percentage, so a large torrent can go a long time without it changing: a speed counts as
+            // progress too, for the stall check.
+            if (torrent.RdProgress != originalTorrent.RdProgress || torrent is { RdStatus: TorrentStatus.Downloading, RdSpeed: > 0 })
+            {
+                torrent.RdProgressChanged = DateTimeOffset.UtcNow;
+            }
 
             var newTorrent = CaptureRdState(torrent);
 
@@ -1568,7 +2019,7 @@ public class Torrents(
     /// </summary>
     private Boolean IsAwaitingTorBoxListing(Torrent torrent)
     {
-        if (settings.Current.Provider.Provider != Provider.TorBox || torrent.Type != DownloadType.Torrent || String.IsNullOrWhiteSpace(torrent.RdId))
+        if (ProviderOf(torrent) != Provider.TorBox || torrent.Type != DownloadType.Torrent || String.IsNullOrWhiteSpace(torrent.RdId))
         {
             return false;
         }
@@ -1625,7 +2076,8 @@ public class Torrents(
                    torrent.RdSpeed,
                    torrent.RdSeeders,
                    torrent.RdFiles,
-                   torrent.ClientKind);
+                   torrent.ClientKind,
+                   torrent.RdProgressChanged);
     }
 
     private void Log(String message, Download? download, Torrent? torrent)
@@ -1692,5 +2144,6 @@ public class Torrents(
         Int64? RdSpeed,
         Int64? RdSeeders,
         String? RdFiles,
-        Provider? ClientKind);
+        Provider? ClientKind,
+        DateTimeOffset? RdProgressChanged);
 }

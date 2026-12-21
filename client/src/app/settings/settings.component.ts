@@ -5,12 +5,29 @@ import { FormsModule } from '@angular/forms';
 import { Nl2BrPipe } from '../nl2br.pipe';
 import { FileSizePipe } from '../filesize.pipe';
 import { SettingsService } from '../settings.service';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
+
+interface ProviderRow {
+  provider: number;
+  apiKey: string;
+  showKey: boolean;
+}
+
+// Where to find the API key for each provider, keyed by the Provider enum name.
+const API_KEY_HELP: { [name: string]: { url: string; text: string } } = {
+  RealDebrid: { url: 'https://real-debrid.com/apitoken', text: 'real-debrid.com/apitoken' },
+  AllDebrid: { url: 'https://alldebrid.com/apikeys/', text: 'alldebrid.com/apikeys' },
+  Premiumize: { url: 'https://www.premiumize.me/account/', text: 'premiumize.me/account' },
+  TorBox: { url: 'https://torbox.app/settings/', text: 'torbox.app/settings' },
+  DebridLink: { url: 'https://debrid-link.com/webapp/apikey', text: 'debrid-link.com/webapp/apikey' },
+  HIGHWAY: { url: 'https://high-way.me/', text: 'high-way.me (Sitzungen > API-Token erstellen)' },
+};
 
 @Component({
   selector: 'app-settings',
   templateUrl: './settings.component.html',
   styleUrls: ['./settings.component.scss'],
-  imports: [NgClass, FormsModule, KeyValuePipe, Nl2BrPipe, FileSizePipe],
+  imports: [NgClass, FormsModule, KeyValuePipe, Nl2BrPipe, FileSizePipe, CdkDropList, CdkDrag, CdkDragHandle],
   changeDetection: ChangeDetectionStrategy.Eager,
   standalone: true,
 })
@@ -38,6 +55,11 @@ export class SettingsComponent implements OnInit {
 
   public canRegisterMagnetHandler = false;
 
+  // The providers in priority order. The first one is stored as the primary provider (Provider:Provider and
+  // Provider:ApiKey), the others as Provider:Additional:<name> with their position as priority.
+  public providerRows: ProviderRow[] = [];
+  public providerNames: { [value: number]: string } = {};
+
   ngOnInit(): void {
     this.reset();
     this.canRegisterMagnetHandler = !!(window.isSecureContext && 'registerProtocolHandler' in navigator);
@@ -51,8 +73,141 @@ export class SettingsComponent implements OnInit {
         tab.settings = settings.filter((m) => m.key.indexOf(`${tab.key}:`) > -1);
       }
 
+      this.loadProviders();
       this.rememberSavedValues();
     });
+  }
+
+  private findSetting(key: string): Setting {
+    return this.tabs.flatMap((m) => m.settings).find((m) => m.key === key);
+  }
+
+  private loadProviders(): void {
+    const primary = this.findSetting('Provider:Provider');
+    const primaryKey = this.findSetting('Provider:ApiKey');
+
+    this.providerNames = {};
+
+    for (const [value, name] of Object.entries(primary.enumValues)) {
+      this.providerNames[Number(value)] = name;
+    }
+
+    const additional = Object.keys(this.providerNames)
+      .map(Number)
+      .filter((value) => value !== Number(primary.value))
+      .map((value) => ({
+        provider: value,
+        apiKey: (this.findSetting(`Provider:Additional:${this.providerNames[value]}:ApiKey`)?.value as string) ?? '',
+        priority: Number(this.findSetting(`Provider:Additional:${this.providerNames[value]}:Priority`)?.value ?? 0),
+      }))
+      .filter((m) => m.priority > 0 && m.apiKey)
+      .sort((a, b) => a.priority - b.priority);
+
+    this.providerRows = [];
+
+    if (primaryKey.value || additional.length === 0) {
+      this.providerRows.push({
+        provider: Number(primary.value),
+        apiKey: (primaryKey.value as string) ?? '',
+        showKey: false,
+      });
+    }
+
+    for (const row of additional) {
+      this.providerRows.push({ provider: row.provider, apiKey: row.apiKey, showKey: false });
+    }
+  }
+
+  // Copies the list back into the settings so ok() saves it like any other change.
+  private storeProviders(): string | null {
+    const missingKey = this.providerRows.find((m) => !m.apiKey?.trim());
+
+    if (missingKey) {
+      return `Enter an API key for ${this.providerNames[missingKey.provider]}, or remove it from the list.`;
+    }
+
+    const [primary, ...others] = this.providerRows;
+
+    const oldPrimary = Number(this.findSetting('Provider:Provider').value);
+    const oldPrimaryKey = (this.findSetting('Provider:ApiKey').value as string) ?? '';
+
+    this.findSetting('Provider:Provider').value = primary.provider;
+    this.findSetting('Provider:ApiKey').value = primary.apiKey.trim();
+
+    for (const value of Object.keys(this.providerNames).map(Number)) {
+      const name = this.providerNames[value];
+      const index = others.findIndex((m) => m.provider === value);
+      const apiKey = this.findSetting(`Provider:Additional:${name}:ApiKey`);
+
+      if (index !== -1) {
+        apiKey.value = others[index].apiKey.trim();
+      } else if (value === oldPrimary && value !== primary.provider && oldPrimaryKey) {
+        // A provider taken off the list keeps its key with priority 0, so torrents still on it can finish.
+        apiKey.value = oldPrimaryKey;
+      }
+
+      this.findSetting(`Provider:Additional:${name}:Priority`).value = index === -1 ? 0 : index + 1;
+    }
+
+    return null;
+  }
+
+  public get unusedProviders(): number[] {
+    return Object.keys(this.providerNames)
+      .map(Number)
+      .filter((value) => !this.providerRows.some((m) => m.provider === value));
+  }
+
+  // The providers a row can switch to: its own and the ones not in the list yet.
+  public providerOptions(row: ProviderRow): number[] {
+    return [row.provider, ...this.unusedProviders].sort((a, b) => a - b);
+  }
+
+  public apiKeyHelp(provider: number): { url: string; text: string } {
+    return API_KEY_HELP[this.providerNames[provider]];
+  }
+
+  public addProvider(): void {
+    const next = this.unusedProviders[0];
+
+    if (next === undefined) {
+      return;
+    }
+
+    this.providerRows.push({ provider: next, apiKey: '', showKey: true });
+  }
+
+  public removeProvider(index: number): void {
+    if (this.providerRows.length <= 1) {
+      return;
+    }
+
+    this.providerRows.splice(index, 1);
+  }
+
+  public moveProvider(index: number, offset: number): void {
+    moveItemInArray(this.providerRows, index, index + offset);
+  }
+
+  public dropProvider(event: CdkDragDrop<ProviderRow[]>): void {
+    moveItemInArray(this.providerRows, event.previousIndex, event.currentIndex);
+  }
+
+  // The provider list replaces these settings. Failover is only shown once there is more than one provider.
+  public isSettingVisible(setting: Setting): boolean {
+    if (
+      setting.key === 'Provider:Provider' ||
+      setting.key === 'Provider:ApiKey' ||
+      setting.key.startsWith('Provider:Additional')
+    ) {
+      return false;
+    }
+
+    if (setting.key.startsWith('Provider:Failover')) {
+      return this.providerRows.length > 1;
+    }
+
+    return true;
   }
 
   // Values as last loaded or saved. Only settings changed on this page are sent, so a save cannot undo a
@@ -64,8 +219,13 @@ export class SettingsComponent implements OnInit {
   }
 
   public ok(): void {
+    this.error = this.storeProviders();
+
+    if (this.error) {
+      return;
+    }
+
     this.saving = true;
-    this.error = null;
 
     const settingsToSave = this.tabs
       .flatMap((m) => m.settings)

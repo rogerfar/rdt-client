@@ -21,6 +21,9 @@ public interface ITorrentData
     Task UpdateRdData(Torrent torrent);
     Task UpdateRdId(Torrent torrent, String rdId);
     Task UpdateHash(Torrent torrent, String hash);
+    Task UpdateProviderAdded(Guid torrentId, Provider provider, String? failover, DateTimeOffset added);
+    Task UpdateProviderFailover(Guid torrentId, String? failover);
+    Task MoveToProvider(Guid torrentId, Provider provider, String? failover);
     Task Update(Torrent torrent);
     Task UpdateLocalPathPlan(Guid torrentId, String plan);
     Task UseLegacyLocalPaths(Guid torrentId);
