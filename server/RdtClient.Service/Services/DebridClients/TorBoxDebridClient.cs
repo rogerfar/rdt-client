@@ -126,6 +126,8 @@ public class TorBoxDebridClient(
         });
     }
 
+    public Boolean SupportsCacheCheck => true;
+
     public async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
     {
         var availability = await GetTorrentAvailability(hash);
@@ -428,7 +430,7 @@ public class TorBoxDebridClient(
     {
         try
         {
-            var apiKey = settings.Current.Provider.ApiKey;
+            var apiKey = settings.Current.Provider.GetApiKey(Provider.TorBox);
 
             if (String.IsNullOrWhiteSpace(apiKey))
             {
@@ -511,7 +513,7 @@ public class TorBoxDebridClient(
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"https://{TorBoxApiHost}/v1/api/queued/controlqueued");
 
-        request.Headers.Authorization = new("Bearer", settings.Current.Provider.ApiKey);
+        request.Headers.Authorization = new("Bearer", settings.Current.Provider.GetApiKey(Provider.TorBox));
 
         request.Content = new StringContent(JsonConvert.SerializeObject(new
                                             {

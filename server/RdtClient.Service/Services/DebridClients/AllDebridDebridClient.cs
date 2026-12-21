@@ -23,7 +23,7 @@ public class AllDebridNetClientFactory(ILogger<AllDebridNetClientFactory> logger
     {
         try
         {
-            var apiKey = settings.Current.Provider.ApiKey;
+            var apiKey = settings.Current.Provider.GetApiKey(Provider.AllDebrid);
 
             if (String.IsNullOrWhiteSpace(apiKey))
             {

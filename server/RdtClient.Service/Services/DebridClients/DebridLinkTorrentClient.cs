@@ -231,7 +231,7 @@ public class DebridLinkClient(ILogger<DebridLinkClient> logger, IHttpClientFacto
     {
         try
         {
-            var apiKey = settings.Current.Provider.ApiKey;
+            var apiKey = settings.Current.Provider.GetApiKey(Provider.DebridLink);
 
             if (String.IsNullOrWhiteSpace(apiKey))
             {

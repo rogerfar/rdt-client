@@ -26,6 +26,7 @@ public class PremiumizeDebridClientTest
         _fileFilterMock = new();
         _premiumizeProgressTracker = new();
         _settings = new();
+        _settings.Current.Provider.Provider = Provider.Premiumize;
         _settings.Current.Provider.ApiKey = "test-api-key";
     }
 

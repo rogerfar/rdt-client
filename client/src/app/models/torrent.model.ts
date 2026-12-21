@@ -36,6 +36,7 @@ export class Torrent {
   public rdName: string;
   public rdSize: number;
   public rdHost: string;
+  public provider: string | null;
   public rdSplit: number;
   public rdProgress: number;
   public rdStatus: RealDebridStatus;

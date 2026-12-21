@@ -373,6 +373,12 @@ namespace RdtClient.Data.Migrations
                     b.Property<int?>("Priority")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTimeOffset?>("ProviderAdded")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderFailover")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("RdAdded")
                         .HasColumnType("TEXT");
 
@@ -393,6 +399,9 @@ namespace RdtClient.Data.Migrations
 
                     b.Property<long?>("RdProgress")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("RdProgressChanged")
+                        .HasColumnType("TEXT");
 
                     b.Property<long?>("RdSeeders")
                         .HasColumnType("INTEGER");

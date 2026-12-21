@@ -235,7 +235,7 @@ public class PremiumizeDebridClient(
 
     private String GetApiKey()
     {
-        var apiKey = settings.Current.Provider.ApiKey;
+        var apiKey = settings.Current.Provider.GetApiKey(Provider.Premiumize);
 
         if (String.IsNullOrWhiteSpace(apiKey))
         {

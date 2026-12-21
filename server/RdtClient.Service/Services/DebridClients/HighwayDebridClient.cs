@@ -131,6 +131,8 @@ public class HighwayDebridClient(
         return await AddNzbFile(bytes, name);
     }
 
+    public Boolean SupportsCacheCheck => true;
+
     public async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
     {
         // rdt-client only calls this with a torrent infohash (40- or 64-hex).
@@ -474,7 +476,7 @@ public class HighwayDebridClient(
 
     private async Task<T?> SendAsync<T>(HttpMethod method, String? query, HttpContent? content = null)
     {
-        var token = settings.Current.Provider.ApiKey;
+        var token = settings.Current.Provider.GetApiKey(Provider.HIGHWAY);
 
         if (String.IsNullOrWhiteSpace(token))
         {

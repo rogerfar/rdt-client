@@ -227,8 +227,7 @@ public class DbSettingsProvider
 <a href=""https://www.premiumize.me/"" target=""_blank"" rel=""noopener"">https://www.premiumize.me/</a>
 <a href=""https://debrid-link.com/"" target=""_blank"" rel=""noopener"">https://debrid-link.com/</a>
 <a href=""https://torbox.app/"" target=""_blank"" rel=""noopener"">https://torbox.app/</a>
-<a href=""https://high-way.me/"" target=""_blank"" rel=""noopener"">https://high-way.me/</a>
-At this point only 1 provider can be used at the time.")]
+<a href=""https://high-way.me/"" target=""_blank"" rel=""noopener"">https://high-way.me/</a>")]
     public Provider Provider { get; set; } = Provider.RealDebrid;
 
     [DisplayName("API Key")]
@@ -278,6 +277,107 @@ For HIGHWAY, log in to your HIGHWAY Center and create a token under ""Sitzungen"
 
     [DisplayName("Auto Import Defaults")]
     public DbSettingsDefaultsWithCategory Default { get; set; } = new();
+
+    [DisplayName("Failover")]
+    public DbSettingsProviderFailover Failover { get; set; } = new();
+
+    // Edited through the provider list on the settings page, not shown as settings of their own.
+    public DbSettingsProviderAccounts Additional { get; set; } = new();
+
+    /// <summary>
+    ///     The providers with an API key, primary first, then the others by priority.
+    /// </summary>
+    public IList<Provider> GetEnabledProviders()
+    {
+        var result = new List<Provider>();
+
+        if (!String.IsNullOrWhiteSpace(ApiKey))
+        {
+            result.Add(Provider);
+        }
+
+        var additional = Additional.GetAll()
+                                   .Where(m => m.Provider != Provider && m.Account.Priority > 0 && !String.IsNullOrWhiteSpace(m.Account.ApiKey))
+                                   .OrderBy(m => m.Account.Priority)
+                                   .ThenBy(m => (Int32)m.Provider)
+                                   .Select(m => m.Provider);
+
+        result.AddRange(additional);
+
+        return result;
+    }
+
+    /// <summary>
+    ///     Also returns the key of a provider whose priority is 0, so torrents still on it can finish.
+    /// </summary>
+    public String GetApiKey(Provider provider)
+    {
+        if (provider == Provider)
+        {
+            return ApiKey;
+        }
+
+        return Additional.Get(provider).ApiKey;
+    }
+}
+
+public class DbSettingsProviderFailover
+{
+    [DisplayName("Try the next provider when a torrent is not cached")]
+    [Description("If a provider hasn't finished a torrent within the cache check timeout, the torrent is removed there and added to the next provider. If none of them has it cached, it downloads on the first provider in the list.")]
+    public Boolean NotCached { get; set; } = true;
+
+    [DisplayName("Cache check timeout")]
+    [Description("How many seconds a provider gets to finish a newly added torrent before it counts as not cached.")]
+    public Int32 CacheCheckTimeout { get; set; } = 60;
+
+    [DisplayName("Stall timeout")]
+    [Description("Move a torrent to the next provider after this many minutes without progress. A provider error moves it right away. Set to 0 to disable.")]
+    public Int32 StallTimeout { get; set; } = 30;
+}
+
+public class DbSettingsProviderAccount
+{
+    public String ApiKey { get; set; } = "";
+
+    /// <summary>
+    ///     1 is tried first after the primary provider. 0 turns the provider off.
+    /// </summary>
+    public Int32 Priority { get; set; } = 0;
+}
+
+public class DbSettingsProviderAccounts
+{
+    public DbSettingsProviderAccount RealDebrid { get; set; } = new();
+
+    public DbSettingsProviderAccount AllDebrid { get; set; } = new();
+
+    public DbSettingsProviderAccount Premiumize { get; set; } = new();
+
+    public DbSettingsProviderAccount TorBox { get; set; } = new();
+
+    public DbSettingsProviderAccount DebridLink { get; set; } = new();
+
+    public DbSettingsProviderAccount HIGHWAY { get; set; } = new();
+
+    public DbSettingsProviderAccount Get(Provider provider)
+    {
+        return provider switch
+        {
+            Provider.RealDebrid => RealDebrid,
+            Provider.AllDebrid => AllDebrid,
+            Provider.Premiumize => Premiumize,
+            Provider.TorBox => TorBox,
+            Provider.DebridLink => DebridLink,
+            Provider.HIGHWAY => HIGHWAY,
+            _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null)
+        };
+    }
+
+    public IEnumerable<(Provider Provider, DbSettingsProviderAccount Account)> GetAll()
+    {
+        return Enum.GetValues<Provider>().Select(m => (m, Get(m)));
+    }
 }
 
 public class DbSettingsIntegrations

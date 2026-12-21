@@ -65,6 +65,7 @@ public static class TorrentDtoMapper
             DeleteOnError = torrent.DeleteOnError,
             Lifetime = torrent.Lifetime,
             Error = torrent.Error,
+            Provider = torrent.ClientKind?.ToString(),
             RdId = torrent.RdId,
             RdName = torrent.RdName,
             RdSize = torrent.RdSize,

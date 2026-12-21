@@ -11,11 +11,14 @@ public class CredentialRedactorEnricher : ILogEventEnricher
     {
         var sensitiveValues = new List<String>();
 
-        var apiKey = Settings.Get.Provider.ApiKey;
+        var apiKeys = Settings.Get.Provider.Additional.GetAll().Select(m => m.Account.ApiKey).Append(Settings.Get.Provider.ApiKey);
 
-        if (!String.IsNullOrWhiteSpace(apiKey) && apiKey.Length > 5)
+        foreach (var apiKey in apiKeys)
         {
-            sensitiveValues.Add(apiKey);
+            if (!String.IsNullOrWhiteSpace(apiKey) && apiKey.Length > 5)
+            {
+                sensitiveValues.Add(apiKey);
+            }
         }
 
         var aria2Secret = Settings.Get.DownloadClient.Aria2cSecret;

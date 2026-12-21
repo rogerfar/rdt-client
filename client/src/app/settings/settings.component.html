@@ -14,68 +14,169 @@
 @for (tab of tabs; track tab.key; let i = $index) {
   <div [hidden]="activeTab !== i">
     <h3>{{ tab.description }}</h3>
-    @for (setting of tab.settings; track setting.key) {
-      @if (setting.type === "Object") {
-        <h3 class="title is-3" style="margin-top: 1.2rem">{{ setting.displayName }}</h3>
-      }
-      <div class="field">
-        @if (setting.type !== "Boolean" && setting.type !== "Object") {
-          <label class="label">{{ setting.displayName }}</label>
-        }
-        @switch (setting.type) {
-          @case ("String") {
-            <div class="control">
-              <input class="input" type="text" [(ngModel)]="setting.value" />
+    @if (tab.key === "Provider") {
+      <div class="field providers">
+        <label class="label">Providers</label>
+        <p class="help mb-3">
+          Torrents go to the first provider in the list. When it does not have a torrent cached, or the torrent stalls
+          there, the next provider is tried. Drag the providers to change their order.
+        </p>
+
+        <div cdkDropList class="provider-list" (cdkDropListDropped)="dropProvider($event)">
+          @for (row of providerRows; track row; let i = $index; let first = $first; let last = $last) {
+            <div class="box provider-row" cdkDrag cdkDragLockAxis="y">
+              <div class="provider-row-header">
+                <span class="icon drag-handle has-text-grey-light" cdkDragHandle title="Drag to reorder">
+                  <i class="fas fa-grip-vertical"></i>
+                </span>
+                <span class="tag provider-rank" [ngClass]="first ? 'is-primary' : 'is-light'">
+                  {{ first ? "Primary" : "#" + (i + 1) }}
+                </span>
+                <div class="select is-small">
+                  <select [(ngModel)]="row.provider" [attr.aria-label]="'Provider ' + (i + 1)">
+                    @for (value of providerOptions(row); track value) {
+                      <option [ngValue]="value">{{ providerNames[value] }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="buttons are-small provider-actions">
+                  <button
+                    class="button is-white"
+                    type="button"
+                    title="Move up"
+                    aria-label="Move up"
+                    [disabled]="first"
+                    (click)="moveProvider(i, -1)"
+                  >
+                    <span class="icon"><i class="fas fa-arrow-up"></i></span>
+                  </button>
+                  <button
+                    class="button is-white"
+                    type="button"
+                    title="Move down"
+                    aria-label="Move down"
+                    [disabled]="last"
+                    (click)="moveProvider(i, 1)"
+                  >
+                    <span class="icon"><i class="fas fa-arrow-down"></i></span>
+                  </button>
+                  <button
+                    class="button is-white has-text-danger"
+                    type="button"
+                    [title]="providerRows.length === 1 ? 'At least one provider is needed' : 'Remove'"
+                    aria-label="Remove"
+                    [disabled]="providerRows.length === 1"
+                    (click)="removeProvider(i)"
+                  >
+                    <span class="icon"><i class="fas fa-trash"></i></span>
+                  </button>
+                </div>
+              </div>
+              <div class="field has-addons mb-1">
+                <div class="control is-expanded">
+                  <input
+                    class="input"
+                    [type]="row.showKey ? 'text' : 'password'"
+                    [(ngModel)]="row.apiKey"
+                    placeholder="API key"
+                    autocomplete="off"
+                    [attr.aria-label]="providerNames[row.provider] + ' API key'"
+                  />
+                </div>
+                <div class="control">
+                  <button
+                    class="button"
+                    type="button"
+                    (click)="row.showKey = !row.showKey"
+                    [title]="row.showKey ? 'Hide API key' : 'Show API key'"
+                    [attr.aria-label]="row.showKey ? 'Hide API key' : 'Show API key'"
+                  >
+                    <span class="icon"><i class="fas" [ngClass]="row.showKey ? 'fa-eye-slash' : 'fa-eye'"></i></span>
+                  </button>
+                </div>
+              </div>
+              @if (apiKeyHelp(row.provider); as help) {
+                <p class="help">
+                  Find your API key at
+                  <a [href]="help.url" target="_blank" rel="noopener">{{ help.text }}</a>
+                </p>
+              }
             </div>
           }
-          @case ("Int32") {
-            <div class="control">
-              <input class="input" type="number" [(ngModel)]="setting.value" />
-            </div>
-          }
-          @case ("Boolean") {
-            <label class="checkbox">
-              <input type="checkbox" [(ngModel)]="setting.value" />
-              {{ setting.displayName }}
-            </label>
-          }
-          @case ("Enum") {
-            <div class="control select is-fullwidth">
-              <select [(ngModel)]="setting.value">
-                @for (kvp of setting.enumValues | keyvalue; track kvp) {
-                  <option [value]="kvp.key">{{ kvp.value }}</option>
-                }
-              </select>
-            </div>
-          }
-          @case ("Object") {}
-          @default {
-            <div class="control">Invalid setting type {{ setting.type }}</div>
-          }
-        }
-        <p class="help" [innerHtml]="setting.description | nl2br"></p>
-        @if (setting.key === "DownloadClient:Aria2cSecret") {
-          <button
-            class="button is-warning"
-            (click)="testAria2cConnection()"
-            [disabled]="saving"
-            [ngClass]="{ 'is-loading': saving }"
-          >
-            Test aria2 connection
+        </div>
+
+        @if (unusedProviders.length > 0) {
+          <button class="button is-light is-fullwidth add-provider" type="button" (click)="addProvider()">
+            <span class="icon"><i class="fas fa-plus"></i></span>
+            <span>Add another provider</span>
           </button>
-          @if (testAria2cConnectionError) {
-            <div class="notification is-danger is-light" style="margin-top: 1rem">
-              Could connect to Aria2 client<br />
-              {{ testAria2cConnectionError }}
-            </div>
-          }
-          @if (testAria2cConnectionSuccess) {
-            <div class="notification is-success is-light" style="margin-top: 1rem">
-              Found Aria2 client version {{ testAria2cConnectionSuccess }}
-            </div>
-          }
         }
       </div>
+    }
+    @for (setting of tab.settings; track setting.key) {
+      @if (isSettingVisible(setting)) {
+        @if (setting.type === "Object") {
+          <h3 class="title is-3" style="margin-top: 1.2rem">{{ setting.displayName }}</h3>
+        }
+        <div class="field">
+          @if (setting.type !== "Boolean" && setting.type !== "Object") {
+            <label class="label">{{ setting.displayName }}</label>
+          }
+          @switch (setting.type) {
+            @case ("String") {
+              <div class="control">
+                <input class="input" type="text" [(ngModel)]="setting.value" />
+              </div>
+            }
+            @case ("Int32") {
+              <div class="control">
+                <input class="input" type="number" [(ngModel)]="setting.value" />
+              </div>
+            }
+            @case ("Boolean") {
+              <label class="checkbox">
+                <input type="checkbox" [(ngModel)]="setting.value" />
+                {{ setting.displayName }}
+              </label>
+            }
+            @case ("Enum") {
+              <div class="control select is-fullwidth">
+                <select [(ngModel)]="setting.value">
+                  @for (kvp of setting.enumValues | keyvalue; track kvp) {
+                    <option [value]="kvp.key">{{ kvp.value }}</option>
+                  }
+                </select>
+              </div>
+            }
+            @case ("Object") {}
+            @default {
+              <div class="control">Invalid setting type {{ setting.type }}</div>
+            }
+          }
+          <p class="help" [innerHtml]="setting.description | nl2br"></p>
+          @if (setting.key === "DownloadClient:Aria2cSecret") {
+            <button
+              class="button is-warning"
+              (click)="testAria2cConnection()"
+              [disabled]="saving"
+              [ngClass]="{ 'is-loading': saving }"
+            >
+              Test aria2 connection
+            </button>
+            @if (testAria2cConnectionError) {
+              <div class="notification is-danger is-light" style="margin-top: 1rem">
+                Could connect to Aria2 client<br />
+                {{ testAria2cConnectionError }}
+              </div>
+            }
+            @if (testAria2cConnectionSuccess) {
+              <div class="notification is-success is-light" style="margin-top: 1rem">
+                Found Aria2 client version {{ testAria2cConnectionSuccess }}
+              </div>
+            }
+          }
+        </div>
+      }
     }
   </div>
 }
