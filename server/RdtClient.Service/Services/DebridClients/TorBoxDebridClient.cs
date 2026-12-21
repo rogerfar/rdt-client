@@ -128,6 +128,8 @@ public class TorBoxDebridClient(
 
     public Boolean SupportsCacheCheck => true;
 
+    public Boolean SupportsNzb => true;
+
     public async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
     {
         var availability = await GetTorrentAvailability(hash);

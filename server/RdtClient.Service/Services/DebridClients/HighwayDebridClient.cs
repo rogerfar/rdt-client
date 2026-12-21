@@ -133,6 +133,8 @@ public class HighwayDebridClient(
 
     public Boolean SupportsCacheCheck => true;
 
+    public Boolean SupportsNzb => true;
+
     public async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
     {
         // rdt-client only calls this with a torrent infohash (40- or 64-hex).

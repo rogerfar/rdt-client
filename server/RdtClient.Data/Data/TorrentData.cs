@@ -152,6 +152,12 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
             return;
         }
 
+        // The torrent moved to another provider, or was reset, after this copy was read: its provider data is out of date.
+        if (dbTorrent.RdId != torrent.RdId)
+        {
+            return;
+        }
+
         dbTorrent.ClientKind = torrent.ClientKind;
         dbTorrent.RdName = torrent.RdName;
         dbTorrent.RdSize = torrent.RdSize;

@@ -20,6 +20,11 @@ public interface IDebridClient
     Boolean SupportsCacheCheck => false;
 
     /// <summary>
+    ///     Whether the provider accepts NZBs. The others throw <see cref="NotSupportedException" /> from AddNzbFile and AddNzbLink.
+    /// </summary>
+    Boolean SupportsNzb => false;
+
+    /// <summary>
     ///     Tell the debrid provider which files to download.
     /// </summary>
     /// <remark>

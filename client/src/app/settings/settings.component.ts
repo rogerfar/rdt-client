@@ -128,14 +128,24 @@ export class SettingsComponent implements OnInit {
 
     const [primary, ...others] = this.providerRows;
 
+    const oldPrimary = Number(this.findSetting('Provider:Provider').value);
+    const oldPrimaryKey = (this.findSetting('Provider:ApiKey').value as string) ?? '';
+
     this.findSetting('Provider:Provider').value = primary.provider;
     this.findSetting('Provider:ApiKey').value = primary.apiKey.trim();
 
     for (const value of Object.keys(this.providerNames).map(Number)) {
       const name = this.providerNames[value];
       const index = others.findIndex((m) => m.provider === value);
+      const apiKey = this.findSetting(`Provider:Additional:${name}:ApiKey`);
 
-      this.findSetting(`Provider:Additional:${name}:ApiKey`).value = index === -1 ? '' : others[index].apiKey.trim();
+      if (index !== -1) {
+        apiKey.value = others[index].apiKey.trim();
+      } else if (value === oldPrimary && value !== primary.provider && oldPrimaryKey) {
+        // A provider taken off the list keeps its key with priority 0, so torrents still on it can finish.
+        apiKey.value = oldPrimaryKey;
+      }
+
       this.findSetting(`Provider:Additional:${name}:Priority`).value = index === -1 ? 0 : index + 1;
     }
 
