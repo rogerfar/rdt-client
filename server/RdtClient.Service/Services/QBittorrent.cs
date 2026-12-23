@@ -913,6 +913,8 @@ public class QBittorrent(
             Torrents = torrentInfo.ToDictionary(m => m.Hash, m => m),
             ServerState = new()
             {
+                AlltimeDl = 0,
+                AlltimeUl = 0,
                 DlInfoSpeed = activeDownloads,
                 UpInfoSpeed = 0
             }
