@@ -36,6 +36,16 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
 
         if (settings.Current.General.AuthenticationType == AuthenticationType.None)
         {
+            // Some qBittorrent clients require a SID even when login is disabled.
+            // This value is never registered as an Identity authentication ticket.
+            Response.Cookies.Append("SID", Guid.NewGuid().ToString("N"), new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Path = Request.PathBase.HasValue ? Request.PathBase.Value : "/"
+            });
+
             return Content("Ok.", "text/plain");
         }
 
