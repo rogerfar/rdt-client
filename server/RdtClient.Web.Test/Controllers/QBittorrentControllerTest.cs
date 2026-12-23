@@ -69,7 +69,7 @@ public class QBittorrentControllerTest
         var result = await _controller.AuthLogin(new());
 
         Assert.Equal("Fails.", Assert.IsType<ContentResult>(result).Content);
-        Assert.Empty(_controller.Response.Headers.SetCookie);
+        Assert.False(_controller.Response.Headers.ContainsKey("Set-Cookie"));
     }
 
     [Fact]
