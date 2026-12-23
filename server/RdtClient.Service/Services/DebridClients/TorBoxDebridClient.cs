@@ -112,7 +112,7 @@ public class TorBoxDebridClient(
         {
             var result = await GetClient(DiConfig.TORBOX_CLIENT_SLOW).Usenet.AddLinkAsync(nzbLink, as_queued: asQueued);
 
-            return result.Data!.Hash!;
+            return await GetAddedUsenetHash(result.Data!);
         });
     }
 
@@ -122,7 +122,7 @@ public class TorBoxDebridClient(
         {
             var result = await GetClient(DiConfig.TORBOX_CLIENT_SLOW).Usenet.AddFileAsync(bytes, name: name, as_queued: asQueued);
 
-            return result.Data!.Hash!;
+            return await GetAddedUsenetHash(result.Data!);
         });
     }
 
@@ -577,6 +577,34 @@ public class TorBoxDebridClient(
     private static String? GetAddedTorrentId(TorrentAddResult? result)
     {
         return result?.TorrentId?.ToString() ?? result?.Hash?.ToLowerInvariant();
+    }
+
+    /// <summary>
+    ///     For cached NZBs TorBox can return a hash that differs from the hash of the download it created, so look the hash up by
+    ///     id. The NZB has been added at this point, so a failed lookup must not fail the add; retrying would add it again.
+    /// </summary>
+    private async Task<String> GetAddedUsenetHash(UsenetAddResult result)
+    {
+        if (result.UsenetDownloadId == null)
+        {
+            return result.Hash!;
+        }
+
+        try
+        {
+            var usenet = await HandleErrors(() => GetClient().Usenet.GetIdInfoAsync(result.UsenetDownloadId.Value, true));
+
+            if (!String.IsNullOrWhiteSpace(usenet?.Hash))
+            {
+                return usenet.Hash;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not look up the hash of TorBox usenet download {UsenetDownloadId}", result.UsenetDownloadId);
+        }
+
+        return result.Hash!;
     }
 
     private DebridClientTorrent Map(TorrentInfoResult torrent)

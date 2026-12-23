@@ -794,6 +794,96 @@ public class TorBoxDebridClientTest
         torrentsApiMock.Verify(m => m.AddFileAsync(bytes, 5, It.IsAny<Boolean>(), It.IsAny<String?>(), true, It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AddNzb_ReturnsListedHash_WhenAddResponseHashDiffers(Boolean isLink)
+    {
+        // Arrange
+        var usenetApiMock = new Mock<IUsenetApi>();
+        var client = CreateClientWithAddedNzb(usenetApiMock, "listed-hash");
+
+        // Act
+        var result = isLink ? await client.AddNzbLink("https://example.com/test.nzb") : await client.AddNzbFile([1, 2, 3], "test.nzb");
+
+        // Assert
+        Assert.Equal("listed-hash", result);
+    }
+
+    [Fact]
+    public async Task AddNzbFile_ReturnsAddResponseHash_WhenDownloadIsNotListed()
+    {
+        // Arrange
+        var usenetApiMock = new Mock<IUsenetApi>();
+        var client = CreateClientWithAddedNzb(usenetApiMock, null);
+
+        // Act
+        var result = await client.AddNzbFile([1, 2, 3], "test.nzb");
+
+        // Assert
+        Assert.Equal("response-hash", result);
+        usenetApiMock.Verify(m => m.GetIdInfoAsync(123, true, It.IsAny<Int32>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddNzbFile_ReturnsAddResponseHash_WhenLookupIsRateLimited()
+    {
+        // Arrange
+        var usenetApiMock = new Mock<IUsenetApi>();
+        var client = CreateClientWithAddedNzb(usenetApiMock, null);
+
+        usenetApiMock.Setup(m => m.GetIdInfoAsync(123, true, It.IsAny<Int32>(), It.IsAny<CancellationToken>()))
+                     .ThrowsAsync(new TorBoxException("RATE_LIMIT", "Rate limit reached"));
+
+        // Act
+        var result = await client.AddNzbFile([1, 2, 3], "test.nzb");
+
+        // Assert
+        Assert.Equal("response-hash", result);
+        _coordinatorMock.Verify(m => m.UpdateCooldown("api.torbox.app", It.IsAny<TimeSpan>()), Times.Once);
+
+        usenetApiMock.Verify(m => m.AddFileAsync(It.IsAny<Byte[]>(), It.IsAny<Int32>(), It.IsAny<String?>(), It.IsAny<String?>(), It.IsAny<Boolean>(), It.IsAny<CancellationToken>()),
+                             Times.Once);
+    }
+
+    private TorBoxDebridClient CreateClientWithAddedNzb(Mock<IUsenetApi> usenetApiMock, String? listedHash)
+    {
+        var response = new Response<UsenetAddResult>
+        {
+            Data = new()
+            {
+                Hash = "response-hash",
+                UsenetDownloadId = 123
+            }
+        };
+
+        usenetApiMock.Setup(m => m.AddFileAsync(It.IsAny<Byte[]>(), It.IsAny<Int32>(), It.IsAny<String?>(), It.IsAny<String?>(), false, It.IsAny<CancellationToken>()))
+                     .ReturnsAsync(response);
+
+        usenetApiMock.Setup(m => m.AddLinkAsync(It.IsAny<String>(), It.IsAny<Int32>(), It.IsAny<String?>(), It.IsAny<String?>(), false, It.IsAny<CancellationToken>()))
+                     .ReturnsAsync(response);
+
+        usenetApiMock.Setup(m => m.GetIdInfoAsync(123, true, It.IsAny<Int32>(), It.IsAny<CancellationToken>()))
+                     .ReturnsAsync(listedHash == null
+                                       ? null
+                                       : new UsenetInfoResult
+                                       {
+                                           Hash = listedHash
+                                       });
+
+        var torBoxClientMock = new Mock<ITorBoxNetClient>();
+        torBoxClientMock.Setup(m => m.Usenet).Returns(usenetApiMock.Object);
+
+        var clientMock = new Mock<TorBoxDebridClient>(_loggerMock.Object, _httpClientFactoryMock.Object, _fileFilterMock.Object, _coordinatorMock.Object, _settings)
+        {
+            CallBase = true
+        };
+
+        clientMock.Protected().Setup<ITorBoxNetClient>("GetClient", ItExpr.IsAny<String>()).Returns(torBoxClientMock.Object);
+
+        return clientMock.Object;
+    }
+
     [Fact]
     public async Task AddNzbLink_ThrowsRateLimitException_OnActiveLimit()
     {
