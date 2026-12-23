@@ -33,6 +33,45 @@ public class QBittorrentControllerTest
         };
     }
 
+    [Theory]
+    [InlineData("http", "", "/", false)]
+    [InlineData("https", "/rdt", "/rdt", true)]
+    public async Task AuthLoginPost_AuthenticationDisabled_ReturnsSessionCookie(String scheme, String pathBase, String path, Boolean secure)
+    {
+        _settings.Current.General.AuthenticationType = RdtClient.Data.Enums.AuthenticationType.None;
+        _controller.Request.Scheme = scheme;
+        _controller.Request.PathBase = pathBase;
+
+        var result = await _controller.AuthLoginPost(new());
+
+        Assert.Equal("Ok.", Assert.IsType<ContentResult>(result).Content);
+        var cookie = Assert.Single(_controller.Response.GetTypedHeaders().SetCookie);
+        Assert.Equal("SID", cookie.Name.ToString());
+        Assert.False(String.IsNullOrEmpty(cookie.Value.ToString()));
+        Assert.True(cookie.HttpOnly);
+        Assert.Equal(secure, cookie.Secure);
+        Assert.Equal(path, cookie.Path.ToString());
+        Assert.Null(cookie.Expires);
+        Assert.False(_controller.User.Identity?.IsAuthenticated == true);
+    }
+
+    [Fact]
+    public async Task AuthLogin_AuthenticationReEnabled_RejectsAnonymousSidWithoutCredentials()
+    {
+        _settings.Current.General.AuthenticationType = RdtClient.Data.Enums.AuthenticationType.None;
+        await _controller.AuthLogin(new());
+        var cookie = Assert.Single(_controller.Response.GetTypedHeaders().SetCookie);
+
+        _settings.Current.General.AuthenticationType = RdtClient.Data.Enums.AuthenticationType.UserNamePassword;
+        _controller.ControllerContext.HttpContext = new DefaultHttpContext();
+        _controller.Request.Headers.Cookie = $"SID={cookie.Value}";
+
+        var result = await _controller.AuthLogin(new());
+
+        Assert.Equal("Fails.", Assert.IsType<ContentResult>(result).Content);
+        Assert.Empty(_controller.Response.Headers.SetCookie);
+    }
+
     [Fact]
     public async Task TorrentsInfo_FilterAll_DoesNotFilterOutResults()
     {
