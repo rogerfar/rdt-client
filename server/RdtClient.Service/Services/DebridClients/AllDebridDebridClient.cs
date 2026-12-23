@@ -342,6 +342,7 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
                             {
                                 Path = currentPath,
                                 Bytes = file.Size.Value,
+                                Selected = true,
                                 DownloadLink = file.DownloadLink
                             });
                         }
