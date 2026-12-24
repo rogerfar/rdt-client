@@ -17,6 +17,11 @@ namespace RdtClient.Web.Controllers;
 public class QBittorrentController(ILogger<QBittorrentController> logger, QBittorrent qBittorrent, IHttpClientFactory httpClientFactory, ISettings settings, Torrents torrents)
     : Controller
 {
+    /// <summary>
+    ///     How long a torrents/add request may wait for its torrents to leave the queue. Sonarr and Radarr give up after 100 seconds.
+    /// </summary>
+    internal TimeSpan AddWaitLimit { get; set; } = TimeSpan.FromSeconds(30);
+
     [AllowAnonymous]
     [Route("/version/api")]
     [HttpGet]
@@ -36,6 +41,16 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
 
         if (settings.Current.General.AuthenticationType == AuthenticationType.None)
         {
+            // Some qBittorrent clients require a SID even when login is disabled.
+            // This value is never registered as an Identity authentication ticket.
+            Response.Cookies.Append("SID", Guid.NewGuid().ToString("N"), new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Path = Request.PathBase.HasValue ? Request.PathBase.Value : "/"
+            });
+
             return Content("Ok.", "text/plain");
         }
 
@@ -360,6 +375,13 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
     [HttpGet]
     public async Task<ActionResult> TorrentsAdd([FromQuery] QBTorrentsAddRequest request)
     {
+        using var waitTokenSource = CreateAddWaitTokenSource();
+
+        return await AddUrls(request, waitTokenSource.Token);
+    }
+
+    private async Task<ActionResult> AddUrls(QBTorrentsAddRequest request, CancellationToken waitToken)
+    {
         if (String.IsNullOrWhiteSpace(request.Urls))
         {
             return BadRequest();
@@ -386,7 +408,7 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
                 return BadRequest($"Invalid torrent link format {url}");
             }
 
-            var addResult = await WaitForTorrent(torrent.TorrentId);
+            var addResult = await WaitForTorrent(torrent.TorrentId, waitToken);
 
             if (!addResult)
             {
@@ -402,6 +424,8 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
     [HttpPost]
     public async Task<ActionResult> TorrentsAddPost([FromForm] QBTorrentsAddRequest request)
     {
+        using var waitTokenSource = CreateAddWaitTokenSource();
+
         foreach (var file in Request.Form.Files)
         {
             if (file.Length > 0)
@@ -413,7 +437,7 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
 
                 var torrent = await qBittorrent.TorrentsAddFile(fileBytes, request.Category, request.Priority);
 
-                var addResult = await WaitForTorrent(torrent.TorrentId);
+                var addResult = await WaitForTorrent(torrent.TorrentId, waitTokenSource.Token);
 
                 if (!addResult)
                 {
@@ -424,7 +448,7 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
 
         if (request.Urls != null)
         {
-            return await TorrentsAdd(request);
+            return await AddUrls(request, waitTokenSource.Token);
         }
 
         return Ok();
@@ -678,7 +702,19 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
         };
     }
 
-    private async Task<Boolean> WaitForTorrent(Guid torrentId)
+    private CancellationTokenSource CreateAddWaitTokenSource()
+    {
+        var waitTokenSource = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        waitTokenSource.CancelAfter(AddWaitLimit);
+
+        return waitTokenSource;
+    }
+
+    /// <summary>
+    ///     Waits for the torrent to leave the queue, so that torrents that fail right away can be rejected. A torrent that is still
+    ///     queued when the wait is cancelled counts as added, the TorrentRunner picks it up later.
+    /// </summary>
+    private async Task<Boolean> WaitForTorrent(Guid torrentId, CancellationToken waitToken)
     {
         while (true)
         {
@@ -699,7 +735,16 @@ public class QBittorrentController(ILogger<QBittorrentController> logger, QBitto
                 return true;
             }
 
-            await Task.Delay(1000);
+            try
+            {
+                await Task.Delay(1000, waitToken);
+            }
+            catch (OperationCanceledException)
+            {
+                logger.LogDebug($"Torrent {torrentId} is still queued, no longer waiting for it");
+
+                return true;
+            }
         }
     }
 }
