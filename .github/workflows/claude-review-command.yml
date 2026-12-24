@@ -25,7 +25,63 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: iandis/claude-auto-code-review@v1.1
+      - name: Check out the review scripts
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/claude-review
+          persist-credentials: false
+
+      - name: Copy the review scripts out of the workspace
+        run: cp -r .github/claude-review "$RUNNER_TEMP/claude-review"
+
+      - name: Select files to review
+        id: prepare
+        uses: actions/github-script@v8
+        env:
+          FAIL_ACTION_IF_REVIEW_FAILED: 'true'
+          FULL_REVIEW: 'true'
+          HAS_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_API_KEY: 'false'
+        with:
+          script: |
+            await require(process.env.RUNNER_TEMP + '/claude-review/scripts/prepare.js')({ github, context, core });
+
+      - name: Check out PR head
+        if: steps.prepare.outputs.skip == 'false'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.prepare.outputs.head_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Review with Claude Code
+        id: claude
+        if: steps.prepare.outputs.skip == 'false'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          full_review: 'true'
+          github_token: ${{ github.token }}
+          allow_fork_prs: 'true'
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          claude_args: >-
+            --model claude-sonnet-5
+            --max-turns 50
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment"
+            --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch"
+            --json-schema '{"type":"object","properties":{"summary":{"type":"string","description":"Brief review summary: overview of the changes, quality assessment, recurring patterns"}},"required":["summary"]}'
+
+      - name: Post review summary
+        if: steps.prepare.outputs.skip == 'false'
+        uses: actions/github-script@v8
+        env:
+          HEAD_SHA: ${{ steps.prepare.outputs.head_sha }}
+          PULL_NUMBER: ${{ steps.prepare.outputs.pull_number }}
+          REVIEW_OUTCOME: ${{ steps.claude.outcome }}
+          REVIEW_CONCLUSION: ${{ steps.claude.outputs.conclusion }}
+          STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
+          FAIL_ACTION_IF_REVIEW_FAILED: 'true'
+        with:
+          script: |
+            await require(process.env.RUNNER_TEMP + '/claude-review/scripts/post-summary.js')({ github, context, core });
