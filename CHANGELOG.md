@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Added a "Rotate active slots" setting for TorBox, off by default. When torrents are waiting in the TorBox queue and all active slots are in use, a torrent that stopped making progress is deleted and added again at the end of the queue, so a waiting torrent can use its slot. Waiting torrents start in order of least time spent in a slot. Torrents that are fast or nearly finished keep their slot, and a torrent's lifetime only counts the time it spends in a slot. The grace period, stall period and exemptions can be set in the Provider settings.
+
 ### Fixed
 - Fixed the qBittorrent `torrents/add` request not returning while a torrent stays in the queue, which made Sonarr and Radarr time out and lose the grab. It now stops waiting after 30 seconds, or when the client disconnects, and the torrent stays queued.
 - Fixed qBittorrent clients that require a `SID` cookie, such as Veldra Mesh, failing to connect when authentication is disabled.
