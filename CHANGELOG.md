@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+- Fixed season packs being named after a single episode when TorBox reports the name of one of the files as the torrent name, which made Sonarr import only that episode and delete the rest. The torrent's root folder is now used as the name.
+
 ## [2.0.149] - 2026-12-24
 ### Added
 - Added a "Rotate active slots" setting for TorBox, off by default. When torrents are waiting in the TorBox queue and all active slots are in use, a torrent that stopped making progress is deleted and added again at the end of the queue, so a waiting torrent can use its slot. Waiting torrents start in order of least time spent in a slot. Torrents that are fast or nearly finished keep their slot, and a torrent's lifetime only counts the time it spends in a slot. The grace period, stall period and exemptions can be set in the Provider settings.
