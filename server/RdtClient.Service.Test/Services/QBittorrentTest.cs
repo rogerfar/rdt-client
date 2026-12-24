@@ -31,6 +31,18 @@ public class QBittorrentTest
     }
 
     [Fact]
+    public async Task SyncMainData_EmptyQueue_SerializesNumericLifetimeTotals()
+    {
+        _torrentsMock.Setup(m => m.Get()).ReturnsAsync(new List<Torrent>());
+
+        var data = await _qBittorrent.SyncMainData();
+        var state = JsonSerializer.SerializeToElement(data).GetProperty("server_state");
+
+        Assert.Equal(0L, state.GetProperty("alltime_dl").GetInt64());
+        Assert.Equal(0L, state.GetProperty("alltime_ul").GetInt64());
+    }
+
+    [Fact]
     public async Task TorrentInfo_ShouldOnlyReturnTorrents()
     {
         // Arrange

@@ -6,7 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+- Fixed the qBittorrent `torrents/add` request not returning while a torrent stays in the queue, which made Sonarr and Radarr time out and lose the grab. It now stops waiting after 30 seconds, or when the client disconnects, and the torrent stays queued.
+- Fixed qBittorrent clients that require a `SID` cookie, such as Veldra Mesh, failing to connect when authentication is disabled.
+- Fixed qBittorrent clients such as Veldra Mesh rejecting `sync/maindata` because the lifetime download and upload totals were `null`. They are now reported as 0.
 - Fixed the qBittorrent API reporting priority 0 (do not download) for every file of an AllDebrid torrent, which made tools like Cleanuparr remove the torrent as skipped.
+
+## [2.0.148] - 2026-12-24
+### Fixed
+- Fixed NZBs that TorBox already has cached never starting when TorBox returns a different hash than the one of the download it created. The hash is now looked up by the usenet download id after adding.
+- Fixed TorBox torrents no longer updating while a torrent waits in the TorBox queue, when rdt-client runs in a time zone ahead of UTC.
 
 ## [2.0.147] - 2026-12-20
 ### Added
