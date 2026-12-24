@@ -660,11 +660,13 @@ public class TorBoxDebridClient(
 
     private DebridClientTorrent Map(TorrentInfoResult torrent)
     {
+        var name = GetTorrentName(torrent);
+
         return new()
         {
             Id = torrent.Id.ToString(),
-            Filename = torrent.Name,
-            OriginalFilename = torrent.Name,
+            Filename = name,
+            OriginalFilename = name,
             Hash = torrent.Hash,
             Bytes = torrent.Size,
             OriginalBytes = torrent.Size,
@@ -690,6 +692,24 @@ public class TorBoxDebridClient(
             Speed = torrent.DownloadSpeed,
             Seeders = torrent.Seeds
         };
+    }
+
+    /// <summary>
+    ///     TorBox sometimes names a torrent after one of its files, for a season pack that is a single episode. Use the root
+    ///     folder of the torrent in that case.
+    /// </summary>
+    private static String GetTorrentName(TorrentInfoResult torrent)
+    {
+        if (torrent.Files is not { Count: > 1 })
+        {
+            return torrent.Name;
+        }
+
+        var namesake = torrent.Files
+                              .Select(m => m.Name.Split('/'))
+                              .FirstOrDefault(m => m.Length > 1 && m[^1].Equals(torrent.Name, StringComparison.OrdinalIgnoreCase));
+
+        return namesake?[0] ?? torrent.Name;
     }
 
     private DebridClientTorrent Map(UsenetInfoResult usenet)
