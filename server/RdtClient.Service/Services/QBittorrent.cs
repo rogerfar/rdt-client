@@ -371,7 +371,7 @@ public class QBittorrent(
             return torrent.RdName ?? String.Empty;
         }
 
-        if (torrent.ClientKind == Provider.TorBox)
+        if (torrent.ClientKind is Provider.TorBox or Provider.AllDebrid)
         {
             return torrent.RdName;
         }
@@ -913,6 +913,8 @@ public class QBittorrent(
             Torrents = torrentInfo.ToDictionary(m => m.Hash, m => m),
             ServerState = new()
             {
+                AlltimeDl = 0,
+                AlltimeUl = 0,
                 DlInfoSpeed = activeDownloads,
                 UpInfoSpeed = 0
             }

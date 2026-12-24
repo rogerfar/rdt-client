@@ -283,6 +283,66 @@ public class AllDebridDebridClientTest
     }
 
     [Fact]
+    public async Task Map_WhenTorrentHasFiles_MarksAllFilesAsSelected()
+    {
+        // Arrange
+        var mocks = new Mocks();
+
+        var magnet = new Magnet
+        {
+            Id = 3,
+            Filename = "some-files",
+            Hash = "hash-3",
+            Status = "Ready",
+            StatusCode = 4,
+            Size = 303,
+            Files =
+            [
+                new()
+                {
+                    FolderOrFileName = "file1.txt",
+                    Size = 123,
+                    DownloadLink = "https://fake.url/file1.txt"
+                },
+                new()
+                {
+                    FolderOrFileName = "folder",
+                    SubNodes =
+                    [
+                        new()
+                        {
+                            FolderOrFileName = "file2.txt",
+                            Size = 180,
+                            DownloadLink = "https://fake.url/file2.txt"
+                        }
+                    ]
+                }
+            ]
+        };
+
+        mocks.AllDebridClientMock.Setup(c => c.Magnet.StatusLiveAsync(It.IsAny<Int64>(), It.IsAny<Int64>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new MagnetStatusLiveResponse
+             {
+                 Counter = 1,
+                 Magnets = [magnet],
+                 Fullsync = true
+             });
+
+        var allDebridTorrentClient = new AllDebridDebridClient(mocks.LoggerMock.Object, mocks.AllDebridClientFactoryMock.Object, mocks.FileFilterMock.Object);
+
+        // Act
+
+        // We have to use `GetDownloads` since `Map` is private
+        var result = await allDebridTorrentClient.GetDownloads();
+
+        // Assert
+        var files = Assert.Single(result).Files;
+        Assert.NotNull(files);
+        Assert.Equal(2, files.Count);
+        Assert.All(files, file => Assert.True(file.Selected));
+    }
+
+    [Fact]
     public async Task UpdateData_WhenTorrentRdIdNull_ReturnsUnmodifiedTorrent()
     {
         // Arrange
