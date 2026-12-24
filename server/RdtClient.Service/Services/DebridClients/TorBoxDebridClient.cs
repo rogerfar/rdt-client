@@ -632,7 +632,10 @@ public class TorBoxDebridClient(
                                          })
                                          .ToList(),
             Links = [],
-            Ended = ChangeTimeZone(torrent.UpdatedAt),
+
+            // TorBox does not return updated_at for queued downloads. Converting the unset DateTime to a DateTimeOffset
+            // throws when the server's time zone is ahead of UTC.
+            Ended = torrent.UpdatedAt == default ? null : ChangeTimeZone(torrent.UpdatedAt),
             Speed = torrent.DownloadSpeed,
             Seeders = torrent.Seeds
         };

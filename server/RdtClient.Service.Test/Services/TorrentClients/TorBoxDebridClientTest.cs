@@ -1157,6 +1157,37 @@ public class TorBoxDebridClientTest
     }
 
     [Fact]
+    public async Task GetDownloads_QueuedTorrentWithoutUpdatedAt_HasNoEndDate()
+    {
+        // Arrange: TorBox's queued list has created_at but no updated_at, so UpdatedAt is left unset. Converting the unset
+        // value threw in time zones ahead of UTC, which failed the whole provider update.
+        var queued = new List<TorrentInfoResult>
+        {
+            new()
+            {
+                Id = 77,
+                Hash = QueuedHash,
+                Name = "queued",
+                DownloadState = "queued",
+                CreatedAt = DateTime.UtcNow
+            }
+        };
+
+        var clientMock = new Mock<TorBoxDebridClient>(_loggerMock.Object, _httpClientFactoryMock.Object, _fileFilterMock.Object, _coordinatorMock.Object, _settings);
+        clientMock.Protected().Setup<Task<IEnumerable<TorrentInfoResult>?>>("GetCurrentTorrents").ReturnsAsync(new List<TorrentInfoResult>());
+        clientMock.Protected().Setup<Task<IEnumerable<TorrentInfoResult>?>>("GetQueuedTorrents").ReturnsAsync(queued);
+        clientMock.Protected().Setup<Task<IEnumerable<UsenetInfoResult>?>>("GetCurrentUsenet").ReturnsAsync(new List<UsenetInfoResult>());
+        clientMock.Protected().Setup<Task<IEnumerable<UsenetInfoResult>?>>("GetQueuedUsenet").ReturnsAsync(new List<UsenetInfoResult>());
+
+        // Act
+        var result = await clientMock.Object.GetDownloads();
+
+        // Assert
+        var torrent = Assert.Single(result);
+        Assert.Null(torrent.Ended);
+    }
+
+    [Fact]
     public async Task GetDownloads_UsesHashAsId_ForQueuedTorrents()
     {
         // Arrange

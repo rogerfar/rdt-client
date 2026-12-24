@@ -4,9 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.148] - 2026-12-24
 ### Fixed
 - Fixed NZBs that TorBox already has cached never starting when TorBox returns a different hash than the one of the download it created. The hash is now looked up by the usenet download id after adding.
+- Fixed TorBox torrents no longer updating while a torrent waits in the TorBox queue, when rdt-client runs in a time zone ahead of UTC.
 
 ## [2.0.147] - 2026-12-20
 ### Added
