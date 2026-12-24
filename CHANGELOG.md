@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Fixed the qBittorrent `torrents/add` request not returning while a torrent stays in the queue, which made Sonarr and Radarr time out and lose the grab. It now stops waiting after 30 seconds, or when the client disconnects, and the torrent stays queued.
 
+## [2.0.148] - 2026-12-24
+### Fixed
+- Fixed NZBs that TorBox already has cached never starting when TorBox returns a different hash than the one of the download it created. The hash is now looked up by the usenet download id after adding.
+- Fixed TorBox torrents no longer updating while a torrent waits in the TorBox queue, when rdt-client runs in a time zone ahead of UTC.
+
 ## [2.0.147] - 2026-12-20
 ### Added
 - Direct downloads from file hosts (Rapidgator, Nitroflare, DDownload, 1fichier, …) through Real-Debrid or AllDebrid. Links can be pasted under Add → Direct links, or Sonarr/Radarr can grab releases from a Newznab indexer bridge whose stand-in NZB creates an item that waits for links (item page, `/ddl` page or API). One host is picked by completeness and the new *Direct download host preference* setting (or `DDL_HOST_PREFERENCE`), with the other hosts kept as mirrors and fallbacks, and multi-part RAR archives are extracted once every part is downloaded. See the README for details.
