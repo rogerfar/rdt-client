@@ -99,6 +99,9 @@ export class NavbarComponent implements OnInit {
           case 'DebridLink':
             this.providerLink = 'https://debrid-link.com/';
             break;
+          case 'Deepbrid':
+            this.providerLink = 'https://www.deepbrid.com/';
+            break;
           case 'HIGHWAY':
             this.providerLink = 'https://high-way.me/';
             break;

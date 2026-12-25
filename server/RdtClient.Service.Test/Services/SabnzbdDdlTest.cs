@@ -17,7 +17,7 @@ public class SabnzbdDdlTest
 
     private readonly Mock<ILogger<Sabnzbd>> _loggerMock = new();
     private static readonly TestSettings Settings = new();
-    private readonly Mock<Torrents> _torrentsMock = new(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, Settings, new TorrentRunnerState());
+    private readonly Mock<Torrents> _torrentsMock = new(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, Settings, new TorrentRunnerState());
 
     [Fact]
     public async Task GetQueue_ShowsWaitingDdlAsQueuedAtZeroPercent()

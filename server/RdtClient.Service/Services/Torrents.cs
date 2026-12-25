@@ -34,6 +34,7 @@ public class Torrents(
     DebridLinkClient debridLinkClient,
     TorBoxDebridClient torBoxDebridClient,
     HighwayDebridClient highwayDebridClient,
+    DeepbridDebridClient deepbridDebridClient,
     ISettings settings,
     ITorrentRunnerState runnerState)
 {
@@ -67,6 +68,7 @@ public class Torrents(
                 Provider.DebridLink => debridLinkClient,
                 Provider.TorBox => torBoxDebridClient,
                 Provider.HIGHWAY => highwayDebridClient,
+                Provider.Deepbrid => deepbridDebridClient,
                 _ => throw new("Invalid Provider")
             };
         }

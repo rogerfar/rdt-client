@@ -1,6 +1,6 @@
 # Real-Debrid Torrent & Usenet Client
 
-This is a web interface to manage your torrents on Real-Debrid, AllDebrid, Premiumize, TorBox, DebridLink or HIGHWAY. It supports the following features:
+This is a web interface to manage your torrents on Real-Debrid, AllDebrid, Premiumize, TorBox, DebridLink, Deepbrid (Premium torrents) or HIGHWAY. It supports the following features:
 
 - Add new torrents through magnets or files
 - Add usenet downloads through NZB files (TorBox, Premiumize and HIGHWAY only)

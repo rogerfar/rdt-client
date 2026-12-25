@@ -227,7 +227,7 @@ public class ProviderFileIdentityTests
     private static QBittorrent CreateQbittorrent(Fixture fixture)
     {
         var runner = new TorrentRunnerState();
-        var torrents = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, fixture.Settings, runner);
+        var torrents = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, fixture.Settings, runner);
         torrents.Setup(service => service.GetByHash(fixture.Torrent.Hash)).ReturnsAsync(fixture.Torrent);
 
         return new(Mock.Of<ILogger<QBittorrent>>(), fixture.Settings, null!, torrents.Object, null!, runner, new PremiumizeProgressTracker());

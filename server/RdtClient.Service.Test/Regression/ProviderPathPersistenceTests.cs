@@ -113,6 +113,7 @@ public class ProviderPathPersistenceTests
                                    null!,
                                    null!,
                                    null!,
+                                   null!,
                                    settings,
                                    new TorrentRunnerState());
 
@@ -302,7 +303,7 @@ public class ProviderPathPersistenceTests
         }
 
         var runner = new TorrentRunnerState();
-        var torrents = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, settings, runner);
+        var torrents = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, settings, runner);
         torrents.Setup(service => service.GetByHash(torrent.Hash)).ReturnsAsync(torrent);
         var api = new QBittorrent(Mock.Of<ILogger<QBittorrent>>(), settings, null!, torrents.Object, null!, runner, new PremiumizeProgressTracker());
         var files = await api.TorrentFileContents(torrent.Hash);

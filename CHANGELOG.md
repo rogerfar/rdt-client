@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Deepbrid Premium torrent support (magnets and .torrent files).
+
 ## [2.0.147] - 2026-12-20
 ### Added
 - Direct downloads from file hosts (Rapidgator, Nitroflare, DDownload, 1fichier, …) through Real-Debrid or AllDebrid. Links can be pasted under Add → Direct links, or Sonarr/Radarr can grab releases from a Newznab indexer bridge whose stand-in NZB creates an item that waits for links (item page, `/ddl` page or API). One host is picked by completeness and the new *Direct download host preference* setting (or `DDL_HOST_PREFERENCE`), with the other hosts kept as mirrors and fallbacks, and multi-part RAR archives are extracted once every part is downloaded. See the README for details.

@@ -152,6 +152,7 @@ public class TorrentRunnerPauseTest : IAsyncLifetime
                                     null!,
                                     null!,
                                     null!,
+                                    null!,
                                     _settings,
                                     _runnerState);
 
