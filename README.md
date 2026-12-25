@@ -102,6 +102,11 @@ If you use Proxmox for your homelab, you can run rdt-client in a linux container
 
 ## Setup
 
+### Deepbrid Premium
+
+Deepbrid torrent support has had limited testing with simulated API responses. We haven't tested it with a live Premium account yet. If you have one, please try both a magnet link and a .torrent file and let us know whether progress tracking, file downloads and torrent deletion work. Please omit API keys and private download links from reports.
+
+
 ### First Login
 
 1. Browse to [http://127.0.0.1:6500](http://127.0.0.1:6500) (or the path of your server).
