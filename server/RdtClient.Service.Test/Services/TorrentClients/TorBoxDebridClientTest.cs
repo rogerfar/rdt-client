@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Moq.Protected;
 using Newtonsoft.Json;
+using RdtClient.Data.Data;
 using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
 using RdtClient.Data.Models.DebridClient;
@@ -248,6 +250,197 @@ public class TorBoxDebridClientTest
 
         // Assert
         usenetApiMock.Verify(m => m.ControlAsync("nzb-id", "delete", false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private TorBoxDebridClient CreateWebClient(Mock<IWebDownloadsApi> web)
+    {
+        var api = new Mock<ITorBoxNetClient>();
+        api.SetupGet(m => m.WebDownloads).Returns(web.Object);
+        var client = new Mock<TorBoxDebridClient>(_loggerMock.Object, _httpClientFactoryMock.Object, _fileFilterMock.Object, _coordinatorMock.Object, _settings);
+        client.Protected().Setup<ITorBoxNetClient>("GetClient", ItExpr.IsAny<String>()).Returns(api.Object);
+
+        return client.Object;
+    }
+
+    [Fact]
+    public async Task UnrestrictLink_WebDownloadPendingThenReady_SubmitsOnceAndReturnsProviderFileName()
+    {
+        _settings.Current.Provider.Provider = Provider.TorBox;
+        var download = new Download
+        {
+            DownloadId = Guid.NewGuid(),
+            Torrent = new() { Type = DownloadType.Ddl },
+            Path = "https://example.com/opaque-id"
+        };
+        var downloads = new Mock<IDownloads>();
+        downloads.Setup(m => m.GetById(download.DownloadId)).ReturnsAsync(download);
+        downloads.Setup(m => m.QueueWebDownloadCheck(download.DownloadId, 42, It.IsAny<DateTimeOffset>()))
+                 .Callback(() => download.TorBoxWebDownloadId = 42);
+
+        var web = new Mock<IWebDownloadsApi>(MockBehavior.Strict);
+        web.Setup(m => m.AddLinkAsync(download.Path, null, null, false, false, default))
+           .ReturnsAsync(new Response<WebDownloadAddResult> { Data = new() { WebDownloadId = 42 } });
+        web.SetupSequence(m => m.GetIdInfoAsync(42, true, 1000, default))
+           .ReturnsAsync(new WebDownloadInfoResult { DownloadState = "downloading" })
+           .ReturnsAsync(new WebDownloadInfoResult { DownloadPresent = true, Files = [new() { Id = 7, ShortName = "release.part2.rar" }] });
+        web.Setup(m => m.RequestDownloadAsync(42, 7, false, null, false, false, default))
+           .ReturnsAsync(new Response<String> { Data = "https://cdn.example.com/token" });
+
+        var torrents = new Torrents(Mock.Of<ILogger<Torrents>>(), null!, downloads.Object, null!, null!, null!, null!, null!, null!, null!,
+                                    CreateWebClient(web), null!, _settings, new TorrentRunnerState());
+
+        Assert.Null((await torrents.UnrestrictLink(download.DownloadId)).Link);
+        Assert.Null((await torrents.UnrestrictLink(download.DownloadId)).Link);
+        downloads.Verify(m => m.UpdateUnrestrictedLink(It.IsAny<Guid>(), It.IsAny<String>()), Times.Never);
+
+        var ready = await torrents.UnrestrictLink(download.DownloadId);
+        Assert.Equal("https://cdn.example.com/token", ready.Link);
+        Assert.Equal("release.part2.rar", ready.FileName);
+        downloads.Verify(m => m.UpdateUnrestrictedLink(download.DownloadId, "https://cdn.example.com/token"), Times.Once);
+        web.Verify(m => m.AddLinkAsync(download.Path, null, null, false, false, default), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetWebDownloadLink_MultipleFiles_RequestsZip()
+    {
+        var web = new Mock<IWebDownloadsApi>(MockBehavior.Strict);
+        web.Setup(m => m.GetIdInfoAsync(42, true, 1000, default))
+           .ReturnsAsync(new WebDownloadInfoResult { Name = "release", DownloadPresent = true, Files = [new(), new()] });
+        web.Setup(m => m.RequestDownloadAsync(42, 0, true, null, false, false, default))
+           .ReturnsAsync(new Response<String> { Data = "https://cdn.example.com/archive" });
+
+        var ready = await CreateWebClient(web).GetWebDownloadLink(42);
+
+        Assert.Equal("release.zip", ready?.FileName);
+    }
+
+    [Theory]
+    [InlineData("failed (Mediafire Download)")]
+    [InlineData("expired")]
+    public async Task GetWebDownloadLink_TerminalState_ThrowsInsteadOfPolling(String state)
+    {
+        var web = new Mock<IWebDownloadsApi>(MockBehavior.Strict);
+        web.Setup(m => m.GetIdInfoAsync(42, true, 1000, default)).ReturnsAsync(new WebDownloadInfoResult { DownloadState = state });
+
+        await Assert.ThrowsAsync<WebDownloadFailedException>(() => CreateWebClient(web).GetWebDownloadLink(42));
+    }
+
+    [Theory]
+    [InlineData("poll")]
+    [InlineData("cdn")]
+    [InlineData("failed")]
+    public async Task Tick_WebDownloadError_DiscardsOnlyTerminalJobs(String error)
+    {
+        _settings.Current.Provider.Provider = Provider.TorBox;
+        _settings.Current.DownloadClient.DownloadPath = Path.GetTempPath();
+        await using var context = new DataContext(new DbContextOptionsBuilder<DataContext>().UseSqlite("DataSource=:memory:").Options);
+        await context.Database.OpenConnectionAsync();
+        await context.Database.EnsureCreatedAsync();
+        var download = new Download
+        {
+            Path = "https://example.com/file",
+            Mirrors = error == "failed" ? null : "https://mirror.example.com/file",
+            TorBoxWebDownloadId = 42,
+            DownloadQueued = DateTimeOffset.UtcNow.AddMinutes(-1)
+        };
+        context.Torrents.Add(new() { Hash = "hash", Type = DownloadType.Ddl, RdStatus = TorrentStatus.Finished, DownloadRetryAttempts = 3, Downloads = [download] });
+        await context.SaveChangesAsync();
+
+        var web = new Mock<IWebDownloadsApi>(MockBehavior.Strict);
+        var poll = web.Setup(m => m.GetIdInfoAsync(42, true, 1000, default));
+        if (error == "poll")
+        {
+            poll.ThrowsAsync(new TimeoutException());
+        }
+        else if (error == "cdn")
+        {
+            poll.ReturnsAsync(new WebDownloadInfoResult { DownloadPresent = true, Files = [new() { Id = 7 }] });
+            web.Setup(m => m.RequestDownloadAsync(42, 7, false, null, false, false, default)).ThrowsAsync(new TimeoutException());
+        }
+        else
+        {
+            poll.ReturnsAsync(new WebDownloadInfoResult { DownloadState = "failed" });
+            web.Setup(m => m.ControlByIdAsync(42, "delete", false, default)).ReturnsAsync(new Response { Success = true });
+        }
+
+        var state = new TorrentRunnerState();
+        var downloads = new Downloads(new(context));
+        var torrents = new Torrents(Mock.Of<ILogger<Torrents>>(), new TorrentData(context), downloads, null!, null!, null!, null!, null!, null!, null!,
+                                    CreateWebClient(web), null!, _settings, state);
+        var runner = new TorrentRunner(Mock.Of<ILogger<TorrentRunner>>(), torrents, downloads, new(null!, torrents, new PremiumizeProgressTracker()),
+                                       _httpClientFactoryMock.Object, _coordinatorMock.Object, _settings, state);
+
+        await runner.Tick();
+
+        var saved = await context.Downloads.AsNoTracking().SingleAsync();
+        Assert.Equal(1, saved.RetryCount);
+        Assert.Equal("https://example.com/file", saved.Path);
+        Assert.Equal(error == "failed" ? null : (Int32?)42, saved.TorBoxWebDownloadId);
+        web.Verify(m => m.ControlByIdAsync(42, "delete", false, default), error == "failed" ? Times.Once() : Times.Never());
+        web.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Delete_DirectDownload_DeletesWebJobsOnlyWhenRequested(Boolean deleteData, Boolean deleteProvider)
+    {
+        _settings.Current.Provider.Provider = Provider.TorBox;
+        var torrent = new Torrent { Type = DownloadType.Ddl, Downloads = [new() { TorBoxWebDownloadId = 42 }, new() { TorBoxWebDownloadId = 43 }, new()] };
+        var data = new Mock<ITorrentData>();
+        data.Setup(m => m.GetById(torrent.TorrentId)).ReturnsAsync(torrent);
+        var web = new Mock<IWebDownloadsApi>();
+        web.Setup(m => m.ControlByIdAsync(It.IsAny<Int32?>(), "delete", false, default)).ReturnsAsync(new Response { Success = true });
+        var torrents = new Torrents(Mock.Of<ILogger<Torrents>>(), data.Object, Mock.Of<IDownloads>(), null!, null!, null!, null!, null!, null!, null!,
+                                    CreateWebClient(web), null!, _settings, new TorrentRunnerState());
+
+        await torrents.Delete(torrent.TorrentId, deleteData, deleteProvider, false);
+
+        web.Verify(m => m.ControlByIdAsync(42, "delete", false, default), deleteProvider ? Times.Once() : Times.Never());
+        web.Verify(m => m.ControlByIdAsync(43, "delete", false, default), deleteProvider ? Times.Once() : Times.Never());
+        web.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("mirror")]
+    [InlineData("host")]
+    [InlineData("no mirror")]
+    public async Task SwitchDdlSource_WebJob_DeletesOnlyReplacedJobs(String source)
+    {
+        _settings.Current.Provider.Provider = Provider.TorBox;
+        var download = new Download { TorBoxWebDownloadId = 42 };
+        var torrent = new Torrent { Type = DownloadType.Ddl, Downloads = [download], DdlFallbackLinks = "https://nitroflare.com/view/A/file.rar" };
+        var data = new Mock<ITorrentData>();
+        data.Setup(m => m.GetById(torrent.TorrentId)).ReturnsAsync(torrent);
+        var downloads = new Mock<IDownloads>();
+        downloads.Setup(m => m.SwitchToNextMirror(download.DownloadId)).ReturnsAsync(source == "mirror" ? torrent.DdlFallbackLinks : null);
+        var web = new Mock<IWebDownloadsApi>();
+        web.Setup(m => m.ControlByIdAsync(42, "delete", false, default)).ReturnsAsync(new Response { Success = true });
+        var torrents = new Torrents(Mock.Of<ILogger<Torrents>>(), data.Object, downloads.Object, null!, null!, null!, null!, null!, null!, null!,
+                                    CreateWebClient(web), null!, _settings, new TorrentRunnerState());
+
+        if (source == "host")
+        {
+            Assert.Equal("nitroflare", await torrents.SwitchDdlHost(torrent.TorrentId));
+        }
+        else
+        {
+            await torrents.SwitchToNextMirror(download);
+        }
+
+        web.Verify(m => m.ControlByIdAsync(42, "delete", false, default), source == "no mirror" ? Times.Never() : Times.Once());
+    }
+
+    [Fact]
+    public async Task AddWebDownload_RateLimit_SetsCooldown()
+    {
+        var web = new Mock<IWebDownloadsApi>();
+        web.Setup(m => m.AddLinkAsync("https://example.com/file", null, null, false, false, default))
+           .ThrowsAsync(new TorBoxException("RATE_LIMIT_EXCEEDED", "Try again later"));
+
+        await Assert.ThrowsAsync<RateLimitException>(() => CreateWebClient(web).AddWebDownload("https://example.com/file"));
+        _coordinatorMock.Verify(m => m.UpdateCooldown("api.torbox.app", TimeSpan.FromMinutes(2)), Times.Once);
     }
 
     [Fact]

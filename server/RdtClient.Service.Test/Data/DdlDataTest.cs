@@ -73,6 +73,23 @@ public sealed class DdlDataTest : IDisposable
     }
 
     [Fact]
+    public async Task Reset_TorBoxTransferRetry_ReusesJobButNotCdnUrl()
+    {
+        var torrent = await AddTorrent(DownloadType.Ddl);
+        var data = new DownloadData(_dataContext);
+        await data.TryAddForTorrent(torrent.TorrentId, new() { FileName = null, RestrictedLink = "https://example.com/link" });
+        var download = await _dataContext.Downloads.SingleAsync();
+        await data.QueueWebDownloadCheck(download.DownloadId, 42, DateTimeOffset.UtcNow);
+        await data.UpdateUnrestrictedLink(download.DownloadId, "https://cdn.example.com/expired");
+
+        await data.Reset(download.DownloadId);
+
+        var saved = await data.GetById(download.DownloadId);
+        Assert.Null(saved!.Link);
+        Assert.Equal(42, saved.TorBoxWebDownloadId);
+    }
+
+    [Fact]
     public async Task SwitchToNextMirror_RequeuesOnEachMirrorThenGivesUp()
     {
         var torrent = await AddTorrent(DownloadType.Ddl);
@@ -88,6 +105,12 @@ public sealed class DdlDataTest : IDisposable
                                                          }));
 
         var download = await _dataContext.Downloads.AsNoTracking().FirstAsync(m => m.TorrentId == torrent.TorrentId);
+
+        var nextCheck = DateTimeOffset.UtcNow.AddSeconds(15);
+        await downloadData.QueueWebDownloadCheck(download.DownloadId, 123, nextCheck);
+        var pending = await downloadData.GetById(download.DownloadId);
+        Assert.Equal(123, pending!.TorBoxWebDownloadId);
+        Assert.Equal(nextCheck, pending.DownloadQueued);
 
         await downloadData.UpdateFileName(download.DownloadId, "x.part2.rar");
         await downloadData.UpdateError(download.DownloadId, "LINK_HOST_NOT_SUPPORTED");
@@ -106,6 +129,7 @@ public sealed class DdlDataTest : IDisposable
         Assert.Null(saved.Completed);
         Assert.Null(saved.Link);
         Assert.Null(saved.FileName);
+        Assert.Null(saved.TorBoxWebDownloadId);
 
         Assert.Equal("https://ddownload.com/c/x.part2.rar", await downloadData.SwitchToNextMirror(download.DownloadId));
         Assert.Null(await downloadData.SwitchToNextMirror(download.DownloadId));

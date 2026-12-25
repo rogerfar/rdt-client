@@ -261,6 +261,9 @@ namespace RdtClient.Data.Migrations
                     b.Property<long?>("Size")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("TorBoxWebDownloadId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("TorrentId")
                         .HasColumnType("TEXT");
 
