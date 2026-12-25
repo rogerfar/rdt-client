@@ -390,9 +390,7 @@ public class TorrentRunner(
         // Process torrent lifetime
         foreach (var torrent in allTorrents.Where(m => m.Downloads.Count == 0 && m.Completed == null && m.Lifetime > 0))
         {
-            var lifetimeStart = GetLifetimeStart(torrent, settings.Current.Provider.Provider);
-
-            if (lifetimeStart == null || lifetimeStart.Value.AddMinutes(torrent.Lifetime) > DateTime.UtcNow)
+            if (GetLifetimeElapsed(torrent, settings.Current.Provider.Provider, DateTimeOffset.UtcNow) < TimeSpan.FromMinutes(torrent.Lifetime))
             {
                 continue;
             }
@@ -987,23 +985,17 @@ public class TorrentRunner(
     }
 
     /// <summary>
-    ///     TorBox holds downloads in its own queue while all active slots are in use, so a TorBox torrent's lifetime does not run
-    ///     while it is queued there and starts when TorBox created the active download.
+    ///     TorBox holds downloads in its own queue while all active slots are in use, so a TorBox torrent's lifetime only runs
+    ///     while it is in an active slot, summed over every time it had one.
     /// </summary>
-    /// <returns>When the lifetime started, or null when it has not started yet.</returns>
-    public static DateTimeOffset? GetLifetimeStart(Torrent torrent, Provider provider)
+    public static TimeSpan GetLifetimeElapsed(Torrent torrent, Provider provider, DateTimeOffset now)
     {
         if (provider != Provider.TorBox || torrent.Type != DownloadType.Torrent)
         {
-            return torrent.Added;
+            return now - torrent.Added;
         }
 
-        if (torrent.RdStatusRaw == "queued")
-        {
-            return null;
-        }
-
-        return torrent.RdAdded > torrent.Added ? torrent.RdAdded : torrent.Added;
+        return TorBoxSlotRotation.GetSlotTime(torrent, now);
     }
 
     private void Log(String message, Download? download, Torrent? torrent)

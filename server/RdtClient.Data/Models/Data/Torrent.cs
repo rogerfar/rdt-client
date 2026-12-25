@@ -76,6 +76,23 @@ public class Torrent
     public Int64? RdSpeed { get; set; }
     public Int64? RdSeeders { get; set; }
 
+    /// <summary>
+    ///     Seconds the torrent spent in an active provider slot before it was last rotated back into the provider's queue.
+    /// </summary>
+    public Int64 SlotSeconds { get; set; }
+
+    /// <summary>
+    ///     When the provider first reported a download speed at or above the rotation speed threshold.
+    /// </summary>
+    public DateTimeOffset? FastSeenAt { get; set; }
+
+    /// <summary>
+    ///     When the provider last reported download speed or progress for the torrent.
+    /// </summary>
+    public DateTimeOffset? LastProgressAt { get; set; }
+
+    public Int32 Rotations { get; set; }
+
     public String? RdFiles
     {
         get => _rdFiles;

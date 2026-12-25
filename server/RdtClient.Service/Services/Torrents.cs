@@ -56,6 +56,8 @@ public class Torrents(
         ReferenceHandler = ReferenceHandler.IgnoreCycles
     };
 
+    private static DateTimeOffset? _rotationObservingSince;
+
     private IDebridClient DebridClient
     {
         get
@@ -1034,7 +1036,8 @@ public class Torrents(
                                                                       && !String.IsNullOrWhiteSpace(localTorrent.Hash)
                                                                       && !String.IsNullOrWhiteSpace(localTorrent.RdId)
                                                                       && localTorrent.RdId.Equals(localTorrent.Hash, StringComparison.OrdinalIgnoreCase)
-                                                                      && localTorrent.Hash.Equals(rdTorrent.Hash, StringComparison.OrdinalIgnoreCase));
+                                                                      && localTorrent.Hash.Equals(rdTorrent.Hash, StringComparison.OrdinalIgnoreCase)
+                                                                      && !IsRotatedOutCopy(localTorrent, rdTorrent));
 
                     if (torrent != null)
                     {
@@ -1133,15 +1136,125 @@ public class Torrents(
                     && settings.Current.Provider.AutoDelete
                     && torrent.RdStatus != TorrentStatus.Queued
                     && torrent.RdStatus != TorrentStatus.Finished
-                    && !IsAwaitingTorBoxListing(torrent))
+                    && !IsAwaitingTorBoxListing(torrent)
+                    && !IsReleasedTorBoxSlot(torrent))
                 {
                     await Delete(torrent.TorrentId, true, false, true);
                 }
+            }
+
+            if (settings.Current.Provider is { Provider: Provider.TorBox, TorBoxSlotRotation: true })
+            {
+                await RotateTorBoxSlots(torrents);
             }
         }
         finally
         {
             RealDebridUpdateLock.Release();
+        }
+    }
+
+    /// <summary>
+    ///     Slot rotation deletes failed torrents from TorBox; the torrent keeps its error until DeleteOnError removes it.
+    /// </summary>
+    private Boolean IsReleasedTorBoxSlot(Torrent torrent)
+    {
+        return settings.Current.Provider is { Provider: Provider.TorBox, TorBoxSlotRotation: true } && torrent is { Completed: not null, Error: not null };
+    }
+
+    /// <summary>
+    ///     TorBox's lists can still show the download a torrent was rotated out of; it was created before the torrent was queued again.
+    /// </summary>
+    private static Boolean IsRotatedOutCopy(Torrent torrent, DebridClientTorrent rdTorrent)
+    {
+        return torrent.Rotations > 0 && rdTorrent.Added < torrent.RdAdded;
+    }
+
+    /// <summary>
+    ///     Starts waiting TorBox torrents in rotation order and, when all slots are in use, moves one torrent that stopped making
+    ///     progress back into the queue so the next sync can start a waiting torrent in its slot.
+    /// </summary>
+    private async Task RotateTorBoxSlots(IList<Torrent> torrents)
+    {
+        _rotationObservingSince ??= DateTimeOffset.UtcNow;
+
+        foreach (var failed in torrents.Where(TorBoxSlotRotation.IsFailedInSlot))
+        {
+            try
+            {
+                await torBoxDebridClient.Delete(failed);
+
+                logger.LogInformation("Deleted failed torrent {TorrentName} ({Hash}) from TorBox to free its slot: {Error}", failed.RdName, failed.Hash, failed.Error);
+
+                failed.RdStatusRaw = "deleted";
+
+                await torrentData.UpdateRdData(failed);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not delete failed torrent {TorrentName} ({Hash}) from TorBox", failed.RdName, failed.Hash);
+            }
+        }
+
+        var waiting = TorBoxSlotRotation.OrderWaiting(torrents);
+
+        if (waiting.Count == 0)
+        {
+            return;
+        }
+
+        var full = false;
+
+        foreach (var torrent in waiting)
+        {
+            var result = await torBoxDebridClient.StartQueued(torrent.RdId!, torrent);
+
+            if (result == QueuedStartResult.Full)
+            {
+                full = true;
+
+                break;
+            }
+        }
+
+        if (!full)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var rotateOut = TorBoxSlotRotation.SelectRotateOut(torrents, settings.Current.Provider, _rotationObservingSince.Value, now);
+
+        if (rotateOut == null)
+        {
+            return;
+        }
+
+        var payloadContent = await GetPayloadContent(rotateOut);
+
+        if (payloadContent == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var newRdId = await torBoxDebridClient.Requeue(rotateOut, payloadContent);
+
+            logger.LogInformation("Rotated {TorrentName} ({Hash}) out of its TorBox slot after {SlotMinutes:F0} minutes in slots, {Waiting} torrents waiting",
+                                  rotateOut.RdName,
+                                  rotateOut.Hash,
+                                  TorBoxSlotRotation.GetSlotTime(rotateOut, now).TotalMinutes,
+                                  waiting.Count);
+
+            TorBoxSlotRotation.MarkRotatedOut(rotateOut, newRdId, now);
+
+            await torrentData.UpdateRdId(rotateOut, newRdId);
+            await torrentData.UpdateRdData(rotateOut);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not rotate {TorrentName} ({Hash}) out of its TorBox slot", rotateOut.RdName, rotateOut.Hash);
         }
     }
 
@@ -1551,6 +1664,11 @@ public class Torrents(
 
             await DebridClient.UpdateData(torrent, torrentClientTorrent);
 
+            if (settings.Current.Provider is { Provider: Provider.TorBox, TorBoxSlotRotation: true })
+            {
+                TorBoxSlotRotation.Observe(torrent, originalTorrent.RdProgress, settings.Current.Provider, DateTimeOffset.UtcNow);
+            }
+
             var newTorrent = CaptureRdState(torrent);
 
             if (originalTorrent != newTorrent)
@@ -1627,7 +1745,11 @@ public class Torrents(
                    torrent.RdSpeed,
                    torrent.RdSeeders,
                    torrent.RdFiles,
-                   torrent.ClientKind);
+                   torrent.ClientKind,
+                   torrent.SlotSeconds,
+                   torrent.FastSeenAt,
+                   torrent.LastProgressAt,
+                   torrent.Rotations);
     }
 
     private void Log(String message, Download? download, Torrent? torrent)
@@ -1694,5 +1816,9 @@ public class Torrents(
         Int64? RdSpeed,
         Int64? RdSeeders,
         String? RdFiles,
-        Provider? ClientKind);
+        Provider? ClientKind,
+        Int64 SlotSeconds,
+        DateTimeOffset? FastSeenAt,
+        DateTimeOffset? LastProgressAt,
+        Int32 Rotations);
 }

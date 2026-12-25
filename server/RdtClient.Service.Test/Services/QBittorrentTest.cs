@@ -31,6 +31,18 @@ public class QBittorrentTest
     }
 
     [Fact]
+    public async Task SyncMainData_EmptyQueue_SerializesNumericLifetimeTotals()
+    {
+        _torrentsMock.Setup(m => m.Get()).ReturnsAsync(new List<Torrent>());
+
+        var data = await _qBittorrent.SyncMainData();
+        var state = JsonSerializer.SerializeToElement(data).GetProperty("server_state");
+
+        Assert.Equal(0L, state.GetProperty("alltime_dl").GetInt64());
+        Assert.Equal(0L, state.GetProperty("alltime_ul").GetInt64());
+    }
+
+    [Fact]
     public async Task TorrentInfo_ShouldOnlyReturnTorrents()
     {
         // Arrange
@@ -575,5 +587,60 @@ public class QBittorrentTest
         // Assert
         Assert.Single(result);
         Assert.Equal("stalledDL", result[0].State);
+    }
+
+    [Fact]
+    public async Task TorrentInfo_ShouldUseAllDebridRootName_WhenOnlyTopLevelFileAddsTheExtension()
+    {
+        // Arrange
+        var previousMappedPath = _settings.Current.DownloadClient.MappedPath;
+        _settings.Current.DownloadClient.MappedPath = "/data/downloads";
+
+        try
+        {
+            var torrentRootName = "Sample.Movie.2024.1080p-GROUP";
+
+            var torrent = new Torrent
+            {
+                Hash = "hash1",
+                Category = "movies",
+                ClientKind = Provider.AllDebrid,
+                Completed = DateTimeOffset.UtcNow,
+                RdName = torrentRootName,
+                RdFiles = JsonSerializer.Serialize(new List<DebridClientFile>
+                {
+                    new()
+                    {
+                        Path = $"{torrentRootName}.mkv",
+                        Bytes = 1000,
+                        Selected = true
+                    },
+                    new()
+                    {
+                        Path = "Subs/English.srt",
+                        Bytes = 10,
+                        Selected = true
+                    }
+                }),
+                Type = DownloadType.Torrent
+            };
+
+            _torrentsMock.Setup(m => m.Get())
+                         .ReturnsAsync(new List<Torrent>
+                         {
+                             torrent
+                         });
+
+            // Act
+            var result = await _qBittorrent.TorrentInfo();
+
+            // Assert
+            Assert.Single(result);
+            Assert.Equal(Path.Combine("/data/downloads", "movies", torrentRootName) + Path.DirectorySeparatorChar, result[0].ContentPath);
+        }
+        finally
+        {
+            _settings.Current.DownloadClient.MappedPath = previousMappedPath;
+        }
     }
 }
