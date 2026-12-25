@@ -95,6 +95,7 @@
                     <option [ngValue]="3">TorBox</option>
                     <option [ngValue]="4">DebridLink</option>
                     <option [ngValue]="5">HIGHWAY</option>
+                    <option [ngValue]="6">Deepbrid</option>
                   </select>
                 </div>
               </div>
@@ -149,6 +150,9 @@
                       >https://debrid-link.com/webapp/apikey</a
                     >.
                   </p>
+                }
+                @if (provider === 6) {
+                  <p class="help">Create an API key under Devices &amp; API on Deepbrid. Torrents require Premium.</p>
                 }
                 @if (provider === 5) {
                   <p class="help">

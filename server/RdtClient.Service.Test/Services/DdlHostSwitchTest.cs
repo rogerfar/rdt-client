@@ -26,6 +26,7 @@ public class DdlHostSwitchTest
                    null!,
                    null!,
                    null!,
+                   null!,
                    new TestSettings(),
                    new TorrentRunnerState());
     }

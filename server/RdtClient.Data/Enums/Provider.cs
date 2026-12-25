@@ -20,5 +20,8 @@ public enum Provider
     DebridLink,
 
     [Description("HIGHWAY")]
-    HIGHWAY
+    HIGHWAY,
+
+    [Description("Deepbrid")]
+    Deepbrid
 }

@@ -249,7 +249,7 @@ public class ManagedLocalPathsIntegrationTests
     private static QBittorrent CreateQbittorrent(Fixture fixture)
     {
         var runnerState = new TorrentRunnerState();
-        var torrentsMock = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, fixture.Settings, runnerState);
+        var torrentsMock = new Mock<Torrents>(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, fixture.Settings, runnerState);
 
         torrentsMock.Setup(m => m.Get())
                     .ReturnsAsync(new List<Torrent>
@@ -332,6 +332,7 @@ public class ManagedLocalPathsIntegrationTests
                                    mocks.ProcessFactoryMock.Object,
                                    fileSystem,
                                    mocks.EnricherMock.Object,
+                                   null!,
                                    null!,
                                    null!,
                                    null!,

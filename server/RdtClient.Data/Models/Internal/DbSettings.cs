@@ -242,6 +242,7 @@ or
 <a href=""https://torbox.app/settings/"" target=""_blank"" rel=""noopener"">https://torbox.app/settings/</a>
 or
 <a href=""https://debrid-link.com/webapp/apikey"" target=""_blank"" rel=""noopener"">https://debrid-link.com/webapp/apikey</a>
+For Deepbrid, create a key under Devices &amp; API on www.deepbrid.com. Torrents require Premium.<br />
 For HIGHWAY, log in to your HIGHWAY Center and create a token under ""Sitzungen"" &rarr; ""API-Token erstellen"".")]
     public String ApiKey { get; set; } = "";
 

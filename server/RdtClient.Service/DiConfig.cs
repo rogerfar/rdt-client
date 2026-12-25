@@ -49,6 +49,7 @@ public static class DiConfig
         services.AddScoped<TorrentRunner>();
         services.AddScoped<DebridLinkClient>();
         services.AddScoped<HighwayDebridClient>();
+        services.AddScoped<DeepbridDebridClient>();
 
         services.AddSingleton<IDownloadableFileFilter, DownloadableFileFilter>();
         services.AddSingleton<ITrackerListGrabber, TrackerListGrabber>();

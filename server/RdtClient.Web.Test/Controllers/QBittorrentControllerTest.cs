@@ -23,7 +23,7 @@ public class QBittorrentControllerTest
     {
         _settings = new();
         _torrentDataMock = new();
-        _torrentsMock = new(null!, _torrentDataMock.Object, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, _settings, new TorrentRunnerState());
+        _torrentsMock = new(null!, _torrentDataMock.Object, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, _settings, new TorrentRunnerState());
         _qBittorrentMock = new(new Mock<ILogger<QBittorrent>>().Object, _settings, null!, _torrentsMock.Object, null!, new TorrentRunnerState(), new PremiumizeProgressTracker());
 
         _controller = new(new Mock<ILogger<QBittorrentController>>().Object,

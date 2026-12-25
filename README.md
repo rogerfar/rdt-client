@@ -1,6 +1,6 @@
 # Real-Debrid Torrent & Usenet Client
 
-This is a web interface to manage your torrents on Real-Debrid, AllDebrid, Premiumize, TorBox, DebridLink or HIGHWAY. It supports the following features:
+This is a web interface to manage your torrents on Real-Debrid, AllDebrid, Premiumize, TorBox, DebridLink, Deepbrid (Premium torrents) or HIGHWAY. It supports the following features:
 
 - Add new torrents through magnets or files
 - Add usenet downloads through NZB files (TorBox, Premiumize and HIGHWAY only)
@@ -101,6 +101,11 @@ If you use Proxmox for your homelab, you can run rdt-client in a linux container
 [https://tteck.github.io/Proxmox/](https://tteck.github.io/Proxmox/) 
 
 ## Setup
+
+### Deepbrid Premium
+
+Deepbrid torrent support has had limited testing with simulated API responses. We haven't tested it with a live Premium account yet. If you have one, please try both a magnet link and a .torrent file and let us know whether progress tracking, file downloads and torrent deletion work. Please omit API keys and private download links from reports.
+
 
 ### First Login
 
