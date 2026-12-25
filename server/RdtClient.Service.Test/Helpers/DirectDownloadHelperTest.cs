@@ -176,6 +176,7 @@ public class DirectDownloadHelperTest
     [Theory]
     [InlineData("Host under maintenance or not available (LINK_HOST_UNAVAILABLE)", true)]
     [InlineData("This host or link is not supported (LINK_HOST_NOT_SUPPORTED)", true)]
+    [InlineData("UNSUPPORTED_SITE: The site you are trying to download from is not supported.", true)]
     [InlineData("Link is dead (LINK_DOWN)", false)]
     [InlineData(null, false)]
     public void IsHostRejection(String? error, Boolean expected)

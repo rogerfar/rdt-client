@@ -7,6 +7,7 @@ using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
 using RdtClient.Data.Models.Internal;
 using RdtClient.Service.Helpers;
+using RdtClient.Service.Services.DebridClients;
 using RdtClient.Service.Services.Downloaders;
 
 namespace RdtClient.Service.Services;
@@ -245,7 +246,7 @@ public class TorrentRunner(
                         await downloads.Reset(downloadId, retryAt);
                         await downloads.UpdateRetryCount(downloadId, download.RetryCount + 1);
                     }
-                    else if (downloadClient.CanRetry && download.Torrent.Type == DownloadType.Ddl && await downloads.SwitchToNextMirror(downloadId) is { } mirror)
+                    else if (downloadClient.CanRetry && download.Torrent.Type == DownloadType.Ddl && await torrents.SwitchToNextMirror(download) is { } mirror)
                     {
                         Log($"Retrying download from mirror {mirror}", download, download.Torrent);
                     }
@@ -564,9 +565,20 @@ public class TorrentRunner(
                     {
                         if (download.Link == null)
                         {
+                            if (torrent.Type == DownloadType.Ddl && currentNextAllowedAt > DateTimeOffset.UtcNow)
+                            {
+                                continue;
+                            }
+
                             Log($"Unrestricting links", download, torrent);
 
                             var (downloadLink, providerFileName) = await torrents.UnrestrictLink(download.DownloadId);
+
+                            if (downloadLink == null)
+                            {
+                                continue;
+                            }
+
                             download.Link = downloadLink;
 
                             if (download.FileName == null)
@@ -579,25 +591,38 @@ public class TorrentRunner(
                             }
                         }
                     }
+                    catch (RateLimitException ex) when (torrent.Type == DownloadType.Ddl)
+                    {
+                        await SetRateLimit(ex.RetryAfter, ex.Message);
+
+                        return;
+                    }
                     catch (Exception ex)
                     {
                         logger.LogError(ex, "Cannot unrestrict link: {ex.Message}", ex.Message);
 
                         await downloads.UpdateLastError(download.DownloadId, DescribeError(download, torrent, ex.Message));
 
+                        if (ex is WebDownloadFailedException)
+                        {
+                            await torrents.DiscardFailedWebDownload(download);
+                        }
+
                         var temporary = torrent.Type == DownloadType.Ddl && DirectDownloadHelper.IsTemporaryError(ex.Message);
+                        // Retry polling or URL generation on the existing job before abandoning it for a mirror.
+                        var retryWebJob = download.TorBoxWebDownloadId != null && download.RetryCount < RetryAttempts(torrent, temporary);
 
                         // Too many downloads at once on this host clears as the others finish, so the part waits for its
                         // turn on the same host instead of moving to a mirror on a host that may work worse.
                         var hostBusy = torrent.Type == DownloadType.Ddl && DirectDownloadHelper.IsHostBusy(ex.Message);
 
                         // The debrid service may refuse one host (LINK_HOST_NOT_SUPPORTED) but accept the same file elsewhere.
-                        if (torrent.Type == DownloadType.Ddl && !hostBusy && await downloads.SwitchToNextMirror(download.DownloadId) is { } mirror)
+                        if (torrent.Type == DownloadType.Ddl && !hostBusy && !retryWebJob && await torrents.SwitchToNextMirror(download) is { } mirror)
                         {
                             Log($"Switching to mirror {mirror}", download, torrent);
                         }
                         else if (torrent.Type == DownloadType.Ddl &&
-                                 !hostBusy &&
+                                 !hostBusy && !retryWebJob &&
                                  DirectDownloadHelper.IsHostRejection(ex.Message) &&
                                  await torrents.SwitchDdlHost(torrent.TorrentId) is { } host)
                         {

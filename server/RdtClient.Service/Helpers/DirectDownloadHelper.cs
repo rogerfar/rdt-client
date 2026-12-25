@@ -181,7 +181,7 @@ public static partial class DirectDownloadHelper
     /// </summary>
     public static Boolean IsHostRejection(String? error)
     {
-        return error != null && error.Contains("LINK_HOST_", StringComparison.Ordinal);
+        return error != null && (error.Contains("LINK_HOST_", StringComparison.Ordinal) || error.Contains("UNSUPPORTED_SITE", StringComparison.Ordinal));
     }
 
     /// <summary>

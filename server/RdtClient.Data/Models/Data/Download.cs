@@ -42,6 +42,9 @@ public class Download
 
     public String? RemoteId { get; set; }
 
+    // One provider job per hoster link, independent of the local downloader's RemoteId.
+    public Int32? TorBoxWebDownloadId { get; set; }
+
     public String? FileName { get; set; }
 
     /// <summary>The provider's torrent-relative path, independent of expiring download links.</summary>

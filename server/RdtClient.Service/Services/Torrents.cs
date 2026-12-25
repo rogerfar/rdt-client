@@ -416,6 +416,7 @@ public class Torrents(
             return null;
         }
 
+        await DeleteWebDownloads(torrent, keepDownloads: false);
         await downloads.DeleteForTorrent(torrentId);
 
         foreach (var part in parts)
@@ -850,6 +851,11 @@ public class Torrents(
             LocalPathHelper.DeleteFiles(localPathPlan, fileSystem);
         }
 
+        if (deleteRdTorrent && torrent.Type == DownloadType.Ddl)
+        {
+            await DeleteWebDownloads(torrent, keepDownloads: !deleteData);
+        }
+
         if (deleteData)
         {
             Log($"Deleting RdtClient data", torrent);
@@ -906,13 +912,92 @@ public class Torrents(
         }
     }
 
-    public async Task<(String Link, String? FileName)> UnrestrictLink(Guid downloadId)
+    private async Task DeleteWebDownloads(Torrent torrent, Boolean keepDownloads)
+    {
+        if (settings.Current.Provider.Provider != Provider.TorBox)
+        {
+            return;
+        }
+
+        foreach (var job in torrent.Downloads.Where(m => m.TorBoxWebDownloadId.HasValue).GroupBy(m => m.TorBoxWebDownloadId!.Value))
+        {
+            if (await TryDeleteWebDownload(job.Key) && keepDownloads)
+            {
+                foreach (var download in job)
+                {
+                    await downloads.ClearWebDownloadId(download.DownloadId, job.Key);
+                }
+            }
+        }
+    }
+
+    public async Task DiscardFailedWebDownload(Download download)
+    {
+        if (download.TorBoxWebDownloadId is not { } webId || settings.Current.Provider.Provider != Provider.TorBox)
+        {
+            return;
+        }
+
+        await TryDeleteWebDownload(webId);
+        await downloads.ClearWebDownloadId(download.DownloadId, webId);
+        download.TorBoxWebDownloadId = null;
+    }
+
+    private async Task<Boolean> TryDeleteWebDownload(Int32 webId)
+    {
+        try
+        {
+            await torBoxDebridClient.DeleteWebDownload(webId);
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not delete TorBox web download {WebId}", webId);
+
+            return false;
+        }
+    }
+
+    public async Task<String?> SwitchToNextMirror(Download download)
+    {
+        var webId = download.TorBoxWebDownloadId;
+        var mirror = await downloads.SwitchToNextMirror(download.DownloadId);
+
+        if (mirror != null && webId != null && settings.Current.Provider.Provider == Provider.TorBox)
+        {
+            await TryDeleteWebDownload(webId.Value);
+        }
+
+        return mirror;
+    }
+
+    public async Task<(String? Link, String? FileName)> UnrestrictLink(Guid downloadId)
     {
         var download = await downloads.GetById(downloadId) ?? throw new($"Download with ID {downloadId} not found");
 
         Log("Unrestricting link", download, download.Torrent);
 
-        if (download.RetryCount > 0)
+        if (download.Torrent!.Type == DownloadType.Ddl && DebridClient is TorBoxDebridClient torBox)
+        {
+            // TorBox fetches each hoster link first. Poll on later ticks without spending retries or switching mirrors.
+            if (download.TorBoxWebDownloadId is not { } webId)
+            {
+                webId = await torBox.AddWebDownload(download.Path);
+            }
+            else if (await torBox.GetWebDownloadLink(webId) is { } ready)
+            {
+                await downloads.UpdateUnrestrictedLink(downloadId, ready.Link);
+
+                return ready;
+            }
+
+            await downloads.QueueWebDownloadCheck(downloadId, webId, DateTimeOffset.UtcNow.AddSeconds(15));
+
+            return (null, null);
+        }
+
+        if (download.RetryCount > 0 && download.Torrent.Type != DownloadType.Ddl)
         {
             var refreshedPath = await TryRefreshDownloadPath(download);
 

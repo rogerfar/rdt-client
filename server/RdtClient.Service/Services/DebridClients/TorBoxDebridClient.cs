@@ -209,6 +209,92 @@ public class TorBoxDebridClient(
         });
     }
 
+    public async Task DeleteWebDownload(Int32 webId)
+    {
+        try
+        {
+            await HandleErrors(async () =>
+            {
+                var response = await GetClient().WebDownloads.ControlByIdAsync(webId, "delete");
+
+                if (response.Success == false || response.Error != null)
+                {
+                    throw new TorBoxException(response.Error, response.Detail);
+                }
+            });
+        }
+        catch (TorBoxException ex) when (IsNotFound(ex))
+        {
+            // Already removed from the account.
+        }
+    }
+
+    public Task<Int32> AddWebDownload(String link)
+    {
+        return HandleErrors(async () =>
+        {
+            var result = await GetClient(DiConfig.TORBOX_CLIENT_SLOW).WebDownloads.AddLinkAsync(link);
+
+            if (result.Success == false || result.Error != null || result.Data?.WebDownloadId == null)
+            {
+                throw new TorBoxException(result.Error, result.Detail ?? "TorBox did not return a web download ID.");
+            }
+
+            return result.Data.WebDownloadId.Value;
+        });
+    }
+
+    public async Task<(String Link, String? FileName)?> GetWebDownloadLink(Int32 webId)
+    {
+        try
+        {
+            return await HandleErrors<(String Link, String? FileName)?>(GetLink);
+        }
+        catch (TorBoxException ex) when (IsNotFound(ex))
+        {
+            throw new WebDownloadFailedException($"TorBox web download {webId} was not found.", ex);
+        }
+
+        async Task<(String Link, String? FileName)?> GetLink()
+        {
+            var web = GetClient().WebDownloads;
+            var item = await web.GetIdInfoAsync(webId, skipCache: true)
+                       ?? throw new InvalidOperationException($"TorBox web download {webId} was not found.");
+
+            var state = item.DownloadState?.ToLowerInvariant();
+
+            if (!String.IsNullOrWhiteSpace(item.Error) || state is "error" or "missing" or "expired" or "reported missing" ||
+                state?.StartsWith("failed", StringComparison.Ordinal) == true)
+            {
+                throw new WebDownloadFailedException($"TorBox web download {webId}: {state} {item.Error}");
+            }
+
+            if (!item.DownloadPresent)
+            {
+                return null;
+            }
+
+            if (item.Files is not { Count: > 0 })
+            {
+                throw new InvalidOperationException($"TorBox web download {webId} has no files.");
+            }
+
+            // A hoster link maps to one local download. Keep every file if the link resolved to a folder.
+            var zip = item.Files.Count > 1;
+            var file = item.Files[0];
+            var result = await web.RequestDownloadAsync(webId, zip ? 0 : file.Id, zip);
+
+            if (result.Success == false || result.Error != null || String.IsNullOrWhiteSpace(result.Data))
+            {
+                throw new TorBoxException(result.Error, result.Detail ?? "TorBox did not return a web download URL.");
+            }
+
+            var name = zip ? $"{item.Name}.zip" : String.IsNullOrWhiteSpace(file.ShortName) ? file.Name : file.ShortName;
+
+            return (result.Data, name);
+        }
+    }
+
     public async Task<String> Unrestrict(Torrent torrent, String link)
     {
         if (String.IsNullOrWhiteSpace(link))
@@ -824,6 +910,7 @@ public class TorBoxDebridClient(
     private static Boolean IsRateLimit(TorBoxException exception)
     {
         return exception.Error.Equals("RATE_LIMIT", StringComparison.OrdinalIgnoreCase)
+               || exception.Error.Equals("RATE_LIMIT_EXCEEDED", StringComparison.OrdinalIgnoreCase)
                || exception.Error.Equals("ACTIVE_LIMIT", StringComparison.OrdinalIgnoreCase);
     }
 

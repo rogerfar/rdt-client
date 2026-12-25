@@ -26,6 +26,16 @@ public class Downloads(DownloadData downloadData) : IDownloads
         return await downloadData.TryAddForTorrent(torrentId, downloadInfo);
     }
 
+    public Task QueueWebDownloadCheck(Guid downloadId, Int32 webDownloadId, DateTimeOffset checkAt)
+    {
+        return downloadData.QueueWebDownloadCheck(downloadId, webDownloadId, checkAt);
+    }
+
+    public Task ClearWebDownloadId(Guid downloadId, Int32 webDownloadId)
+    {
+        return downloadData.ClearWebDownloadId(downloadId, webDownloadId);
+    }
+
     public async Task UpdateUnrestrictedLink(Guid downloadId, String unrestrictedLink)
     {
         await downloadData.UpdateUnrestrictedLink(downloadId, unrestrictedLink);
