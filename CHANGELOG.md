@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+- Fixed the "Run external program on torrent completion" setting doing nothing when no files are downloaded to the host.
+
 ## [2.0.149] - 2026-12-24
 ### Added
 - Added a "Rotate active slots" setting for TorBox, off by default. When torrents are waiting in the TorBox queue and all active slots are in use, a torrent that stopped making progress is deleted and added again at the end of the queue, so a waiting torrent can use its slot. Waiting torrents start in order of least time spent in a slot. Torrents that are fast or nearly finished keep their slot, and a torrent's lifetime only counts the time it spends in a slot. The grace period, stall period and exemptions can be set in the Provider settings.

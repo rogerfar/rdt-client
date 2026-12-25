@@ -1,3 +1,4 @@
+using System.IO.Abstractions.TestingHelpers;
 using Microsoft.Extensions.Logging;
 using Moq;
 using RdtClient.Data.Data;
@@ -77,6 +78,74 @@ public class TorrentRunnerTest
                                                      It.IsAny<DateTimeOffset?>(),
                                                      It.IsAny<Boolean>()),
                                Times.Never);
+    }
+
+    [Fact]
+    public async Task Tick_WhenNothingIsDownloadedToHost_ShouldRunTorrentCompleteCommand()
+    {
+        var testSettings = new TestSettings();
+        var runnerState = new TorrentRunnerState();
+        var mocks = new Mocks();
+
+        testSettings.Current.Provider.ApiKey = "test-api-key";
+        testSettings.Current.Provider.Provider = Provider.TorBox;
+        testSettings.Current.DownloadClient.DownloadPath = Path.Combine(Path.GetTempPath(), "downloads");
+        testSettings.Current.General.RunOnTorrentCompleteFileName = "/bin/echo";
+        testSettings.Current.General.RunOnTorrentCompleteArguments = "%N %L %F %R %D %C %Z %I";
+
+        var torrent = new Torrent
+        {
+            TorrentId = Guid.NewGuid(),
+            Hash = "hash-1",
+            Category = "movies",
+            RdName = "Torrent 1",
+            RdSize = 100,
+            Type = DownloadType.Torrent,
+            RdStatus = TorrentStatus.Finished,
+            HostDownloadAction = TorrentHostDownloadAction.DownloadNone,
+            FilesSelected = DateTimeOffset.UtcNow,
+            Downloads = new List<Download>()
+        };
+
+        mocks.TorrentDataMock.Setup(m => m.Get()).ReturnsAsync(new List<Torrent> { torrent });
+        mocks.TorrentDataMock.Setup(m => m.GetById(torrent.TorrentId)).ReturnsAsync(torrent);
+        mocks.DownloadsMock.Setup(m => m.GetForTorrent(torrent.TorrentId)).ReturnsAsync(new List<Download>());
+        mocks.ProcessMock.Setup(p => p.WaitForExit(It.IsAny<Int32>())).Returns(true);
+
+        var torrents = new Torrents(mocks.TorrentsLoggerMock.Object,
+                                    mocks.TorrentDataMock.Object,
+                                    mocks.DownloadsMock.Object,
+                                    mocks.ProcessFactoryMock.Object,
+                                    new MockFileSystem(),
+                                    mocks.EnricherMock.Object,
+                                    null!,
+                                    null!,
+                                    null!,
+                                    null!,
+                                    null!,
+                                    null!,
+                                    testSettings,
+                                    runnerState);
+
+        var torrentRunner = new TorrentRunner(Mock.Of<ILogger<TorrentRunner>>(),
+                                              torrents,
+                                              new(null!),
+                                              new(null!, torrents, new PremiumizeProgressTracker()),
+                                              Mock.Of<IHttpClientFactory>(),
+                                              new RateLimitCoordinator(),
+                                              testSettings,
+                                              runnerState);
+
+        await torrentRunner.Tick();
+
+        var downloadPath = Path.Combine(testSettings.Current.DownloadClient.DownloadPath, "movies");
+        var torrentPath = Path.Combine(downloadPath, "Torrent 1");
+
+        mocks.TorrentDataMock.Verify(m => m.UpdateComplete(torrent.TorrentId, null, It.IsAny<DateTimeOffset?>(), true), Times.Once);
+        mocks.ProcessMock.Verify(p => p.Start(), Times.Once);
+
+        Assert.Equal($"\"Torrent 1\" \"movies\" \"{torrentPath}\" \"{downloadPath}\" \"{torrentPath}\" 0 100 hash-1",
+                     mocks.ProcessMock.Object.StartInfo.Arguments);
     }
 
     [Fact]
