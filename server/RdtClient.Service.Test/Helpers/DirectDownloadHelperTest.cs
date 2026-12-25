@@ -196,6 +196,27 @@ public class DirectDownloadHelperTest
         Assert.Equal(expected, DirectDownloadHelper.IsTemporaryError(error));
     }
 
+    [Theory]
+    [InlineData("hostNotValid", true, false, false, false)]
+    [InlineData("notFreeHost", true, false, false, false)]
+    [InlineData("maintenanceHost", true, true, false, false)]
+    [InlineData("fileNotAvailable", false, true, false, false)]
+    [InlineData("maxLinkHost", true, true, false, false)]
+    [InlineData("floodDetected", false, true, true, false)]
+    [InlineData("maxData", false, true, true, false)]
+    [InlineData("infringingFile", false, false, false, true)]
+    [InlineData("badToken", false, false, false, true)]
+    [InlineData("badFileUrl", false, false, false, false)]
+    public void DebridLinkError_UsesExpectedRetryAndFallbackPolicy(String code, Boolean hostRejection, Boolean temporary, Boolean cooldown, Boolean terminal)
+    {
+        var error = $"Debrid-Link downloader: {code}";
+        Assert.Equal(hostRejection, DirectDownloadHelper.IsHostRejection(error));
+        Assert.Equal(temporary, DirectDownloadHelper.IsTemporaryError(error));
+        Assert.Equal(cooldown, DirectDownloadHelper.IsProviderCooldown(error));
+        Assert.Equal(cooldown, DirectDownloadHelper.IsHostBusy(error));
+        Assert.Equal(terminal, DirectDownloadHelper.IsTerminalDebridLinkError(error));
+    }
+
     [Fact]
     public void HostPreference_NormalizesDomainsAndAliases()
     {

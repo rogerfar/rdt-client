@@ -590,23 +590,27 @@ public class TorrentRunner(
                         // Too many downloads at once on this host clears as the others finish, so the part waits for its
                         // turn on the same host instead of moving to a mirror on a host that may work worse.
                         var hostBusy = torrent.Type == DownloadType.Ddl && DirectDownloadHelper.IsHostBusy(ex.Message);
+                        var terminal = torrent.Type == DownloadType.Ddl && DirectDownloadHelper.IsTerminalDebridLinkError(ex.Message);
 
                         // The debrid service may refuse one host (LINK_HOST_NOT_SUPPORTED) but accept the same file elsewhere.
-                        if (torrent.Type == DownloadType.Ddl && !hostBusy && await downloads.SwitchToNextMirror(download.DownloadId) is { } mirror)
+                        if (torrent.Type == DownloadType.Ddl && !terminal && !hostBusy && await downloads.SwitchToNextMirror(download.DownloadId) is { } mirror)
                         {
                             Log($"Switching to mirror {mirror}", download, torrent);
                         }
                         else if (torrent.Type == DownloadType.Ddl &&
+                                 !terminal &&
                                  !hostBusy &&
                                  DirectDownloadHelper.IsHostRejection(ex.Message) &&
                                  await torrents.SwitchDdlHost(torrent.TorrentId) is { } host)
                         {
                             Log($"Debrid service rejected the host, switched the item to {host}", download, torrent);
                         }
-                        else if (download.RetryCount < RetryAttempts(torrent, temporary))
+                        else if (!terminal && download.RetryCount < RetryAttempts(torrent, temporary))
                         {
                             var retryCount = download.RetryCount + 1;
-                            var retryDelay = GetDownloadLinkRetryDelay(retryCount, temporary);
+                            var retryDelay = torrent.Type == DownloadType.Ddl && DirectDownloadHelper.IsProviderCooldown(ex.Message)
+                                ? TimeSpan.FromHours(1)
+                                : GetDownloadLinkRetryDelay(retryCount, temporary);
                             var retryAt = DateTimeOffset.UtcNow.Add(retryDelay);
 
                             Log($"Retrying download link generation {retryCount}/{RetryAttempts(torrent, temporary)} at {retryAt:u}", download, torrent);

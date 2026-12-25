@@ -103,9 +103,62 @@ public class DebridLinkClient(ILogger<DebridLinkClient> logger, IHttpClientFacto
         await GetClient().Seedbox.DeleteAsync(torrent.RdId!);
     }
 
-    public Task<String> Unrestrict(Data.Models.Data.Torrent torrent, String link)
+    public async Task<String> Unrestrict(Data.Models.Data.Torrent torrent, String link)
     {
-        return Task.FromResult(link);
+        return (await UnrestrictWithFileName(torrent, link)).Link;
+    }
+
+    public async Task<(String Link, String? FileName)> UnrestrictWithFileName(Data.Models.Data.Torrent torrent, String link)
+    {
+        // Seedbox files are already unrestricted. Only hoster links need the downloader API.
+        if (torrent.Type != DownloadType.Ddl)
+        {
+            return (link, null);
+        }
+
+        List<DebridLinkFrNET.Models.HostedFile> files;
+
+        try
+        {
+            files = await GetClient().Downloader.AddAsync(link);
+        }
+        catch (DebridLinkFrException ex)
+        {
+            // Return only documented error codes, not a provider response that might contain private links.
+            var code = ex.ErrorCode switch
+            {
+                "badToken" or "badArguments" or "access_denied" or "internalError" or "floodDetected" or
+                "freeServerOverload" or "unverifiedEmail" or "infringingFile" or "notDebrid" or "hostNotValid" or
+                "fileNotFound" or "fileNotAvailable" or "badFileUrl" or "badFilePassword" or "notFreeHost" or
+                "maintenanceHost" or "maxLink" or "maxLinkHost" or "maxData" or "maxDataHost" => ex.ErrorCode,
+                _ when ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests => "floodDetected",
+                _ => null
+            };
+
+            throw new(code != null ? $"Debrid-Link downloader: {code}" :
+                      ex.StatusCode != null ? $"Debrid-Link downloader HTTP status code does not indicate success: {(Int32)ex.StatusCode}" :
+                      "Debrid-Link downloader returned an error");
+        }
+        catch (Exception ex) when (ex is JsonException || ex.Message.StartsWith("Unable to deserialize DebridLinkFr API response", StringComparison.Ordinal))
+        {
+            throw new("Debrid-Link downloader returned an invalid response");
+        }
+
+        // The DDL queue maps each submitted link to a single file. Never silently discard files from a folder link.
+        if (files.Count > 1)
+        {
+            throw new("Debrid-Link returned multiple files for one link; submit individual file links instead");
+        }
+
+        var file = files.SingleOrDefault();
+
+        if (file == null || file.Expired || !Uri.TryCreate(file.DownloadUrl, UriKind.Absolute, out var downloadUrl) ||
+            (downloadUrl.Scheme != Uri.UriSchemeHttps && downloadUrl.Scheme != Uri.UriSchemeHttp) || !String.IsNullOrEmpty(downloadUrl.UserInfo))
+        {
+            throw new("Debrid-Link returned an invalid download link");
+        }
+
+        return (file.DownloadUrl!, String.IsNullOrWhiteSpace(file.Name) ? null : file.Name);
     }
 
     public async Task<Data.Models.Data.Torrent> UpdateData(Data.Models.Data.Torrent torrent, DebridClientTorrent? torrentClientTorrent)

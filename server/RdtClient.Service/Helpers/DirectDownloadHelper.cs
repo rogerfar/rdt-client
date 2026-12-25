@@ -181,7 +181,8 @@ public static partial class DirectDownloadHelper
     /// </summary>
     public static Boolean IsHostRejection(String? error)
     {
-        return error != null && error.Contains("LINK_HOST_", StringComparison.Ordinal);
+        return error != null && (error.Contains("LINK_HOST_", StringComparison.Ordinal) ||
+                                 IsDebridLinkError(error, "hostNotValid", "notFreeHost", "maintenanceHost", "maxLinkHost", "maxDataHost"));
     }
 
     /// <summary>
@@ -197,11 +198,11 @@ public static partial class DirectDownloadHelper
 
     /// <summary>
     ///     True when the debrid service only refuses because too many downloads run on this host right now
-    ///     (LINK_TOO_MANY_DOWNLOADS): waiting is better than moving the part to another host.
+    ///     (LINK_TOO_MANY_DOWNLOADS), or the provider reports an account-wide cooldown: waiting is better than moving the part to another host.
     /// </summary>
     public static Boolean IsHostBusy(String? error)
     {
-        return error != null && error.Contains("LINK_TOO_MANY_DOWNLOADS", StringComparison.Ordinal);
+        return error != null && (error.Contains("LINK_TOO_MANY_DOWNLOADS", StringComparison.Ordinal) || IsProviderCooldown(error));
     }
 
     private static readonly Regex TemporaryStatusRegex = new(@"status code does not indicate success: (429|502|503|504)\b", RegexOptions.Compiled);
@@ -217,7 +218,25 @@ public static partial class DirectDownloadHelper
                (error.Contains("LINK_HOST_UNAVAILABLE", StringComparison.Ordinal) ||
                 error.Contains("LINK_TOO_MANY_DOWNLOADS", StringComparison.Ordinal) ||
                 error.Contains("LINK_TEMPORARY_UNAVAILABLE", StringComparison.Ordinal) ||
-                TemporaryStatusRegex.IsMatch(error));
+                TemporaryStatusRegex.IsMatch(error) ||
+                IsDebridLinkError(error, "maintenanceHost", "notDebrid", "fileNotAvailable", "freeServerOverload", "internalError", "maxLinkHost", "maxDataHost") ||
+                IsProviderCooldown(error));
+    }
+
+    // Account-wide limits cannot be resolved by switching host. Debrid-Link documents a one-hour cooldown for floodDetected.
+    public static Boolean IsProviderCooldown(String? error)
+    {
+        return IsDebridLinkError(error, "floodDetected", "maxLink", "maxData");
+    }
+
+    public static Boolean IsTerminalDebridLinkError(String? error)
+    {
+        return IsDebridLinkError(error, "infringingFile", "badToken", "access_denied", "unverifiedEmail");
+    }
+
+    private static Boolean IsDebridLinkError(String? error, params String[] codes)
+    {
+        return codes.Any(code => String.Equals(error, $"Debrid-Link downloader: {code}", StringComparison.Ordinal));
     }
 
     /// <summary>
