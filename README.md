@@ -4,7 +4,7 @@ This is a web interface to manage your torrents on Real-Debrid, AllDebrid, Premi
 
 - Add new torrents through magnets or files
 - Add usenet downloads through NZB files (TorBox, Premiumize and HIGHWAY only)
-- Add direct downloads from file hosts (Real-Debrid and AllDebrid only), fed to Sonarr/Radarr by an indexer bridge, see [Direct downloads](#direct-downloads-file-hosts)
+- Add direct downloads from file hosts (Real-Debrid, AllDebrid and Debrid-Link only), fed to Sonarr/Radarr by an indexer bridge, see [Direct downloads](#direct-downloads-file-hosts)
 - Download all files from Real-Debrid, AllDebrid, Premiumize, TorBox or HIGHWAY to your local machine automatically
 - Unpack all files when finished downloading
 - Implements a fake qBittorrent API so you can hook up other applications like Sonarr, Radarr or Couchpotato.
@@ -271,7 +271,7 @@ When importing completed NZB downloads, Sonarr/Radarr must be able to access the
 
 #### Direct downloads (file hosts)
 
-RdtClient can download releases that are published as file-host links (Rapidgator, Nitroflare, DDownload, 1fichier, …) instead of torrents or NZBs. It relies on your debrid provider to unlock the hoster links, so it needs **Real-Debrid or AllDebrid**; other providers do not unlock arbitrary hoster links. It has been tested with AllDebrid.
+RdtClient can download releases that are published as file-host links (Rapidgator, Nitroflare, DDownload, 1fichier, …) instead of torrents or NZBs. It relies on your debrid provider to unlock the hoster links, so it needs **Real-Debrid, AllDebrid or Debrid-Link**. For Debrid-Link, use the existing provider API key with downloader access and submit individual hoster file links (folder or multi-file links are not supported).
 
 Sonarr and Radarr cannot search file hosts themselves. You need an *indexer bridge*: a small Newznab-compatible service, specific to the site that lists the releases, that you add to Sonarr/Radarr as an indexer. When Sonarr/Radarr grab a release, the bridge returns a **stand-in NZB** instead of a real one:
 
