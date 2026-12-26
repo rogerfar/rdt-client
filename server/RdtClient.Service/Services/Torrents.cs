@@ -693,7 +693,7 @@ public class Torrents(
         }
     }
 
-    public async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
+    public virtual async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
     {
         var result = await DebridClient.GetAvailableFiles(hash);
 

@@ -131,7 +131,7 @@ public class TorrentsController(
             return BadRequest();
         }
 
-        if (String.IsNullOrEmpty(request.MagnetLink))
+        if (String.IsNullOrEmpty(request.MagnetLink) || !MagnetLink.TryParse(request.MagnetLink, out _))
         {
             return BadRequest("Invalid magnet link");
         }
@@ -236,7 +236,10 @@ public class TorrentsController(
             return BadRequest("MagnetLink cannot be null or empty");
         }
 
-        var magnet = MagnetLink.Parse(request.MagnetLink);
+        if (!MagnetLink.TryParse(request.MagnetLink, out var magnet))
+        {
+            return BadRequest("Invalid magnet link");
+        }
 
         var result = await torrents.GetAvailableFiles(magnet.InfoHashes.V1OrV2.ToHex());
 
@@ -405,7 +408,10 @@ public class TorrentsController(
 
         if (!String.IsNullOrWhiteSpace(request.MagnetLink))
         {
-            var magnet = MagnetLink.Parse(request.MagnetLink);
+            if (!MagnetLink.TryParse(request.MagnetLink, out var magnet))
+            {
+                return BadRequest("Invalid magnet link");
+            }
 
             availableFiles = await torrents.GetAvailableFiles(magnet.InfoHashes.V1OrV2.ToHex());
         }
