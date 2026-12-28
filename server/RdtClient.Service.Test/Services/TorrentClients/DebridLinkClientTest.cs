@@ -61,7 +61,7 @@ public class DebridLinkClientTest
                                     null!, null!, null!, null!, null!, null!, client, null!, null!, _settings, new TorrentRunnerState());
 
         var (link, name) = await torrents.UnrestrictLink(download.DownloadId);
-        var fileName = await torrents.UseLinkFileName(download.DownloadId, link, HosterLink, name);
+        var fileName = await torrents.UseLinkFileName(download.DownloadId, link!, HosterLink, name);
 
         Assert.Equal(DirectLink, link);
         Assert.Equal("test.zip", fileName);
