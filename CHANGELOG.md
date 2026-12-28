@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+- Fixed slow downloads to NFS shares with the Bezzad downloader, by updating the Downloader library to 7.1.1.
 - Fixed an unhandled exception in the web UI's API when checking or adding a link that isn't a valid magnet link, such as a bare info hash. The request is now rejected with "Invalid magnet link".
 
 ## [2.0.149] - 2026-12-24
