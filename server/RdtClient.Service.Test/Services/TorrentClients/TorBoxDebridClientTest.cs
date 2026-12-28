@@ -91,6 +91,66 @@ public class TorBoxDebridClientTest
     }
 
     [Fact]
+    public async Task GetDownloads_UsesRootFolderAsName_WhenTorBoxNamesPackAfterOneOfItsFiles()
+    {
+        // Act
+        var result = await MapTorrent("Show - S02E03 - Title.mkv",
+                                      "Show Season 2 S02/Featurettes/Extra.mkv",
+                                      "Show Season 2 S02/Show - S02E01 - Title.mkv",
+                                      "Show Season 2 S02/Show - S02E03 - Title.mkv");
+
+        // Assert
+        Assert.Equal("Show Season 2 S02", result.Filename);
+        Assert.Equal("Show Season 2 S02", result.OriginalFilename);
+        Assert.Equal(["Featurettes/Extra.mkv", "Show - S02E01 - Title.mkv", "Show - S02E03 - Title.mkv"], result.Files!.Select(m => m.Path));
+    }
+
+    [Theory]
+    [InlineData("Show S02", "[Group] Show S02/Show - S02E01.mkv", "[Group] Show S02/Show - S02E02.mkv")]
+    [InlineData("Show S02.mkv", "[Group] Show S02/Show - S02E01.mkv", "[Group] Show S02/Show - S02E02.mkv")]
+    [InlineData("Movie.mkv", "Movie/Movie.mkv")]
+    [InlineData("Movie.mkv", "Movie.mkv", "Movie.nfo")]
+    [InlineData("Show S02")]
+    public async Task GetDownloads_KeepsTorBoxName(String name, params String[] files)
+    {
+        // Act
+        var result = await MapTorrent(name, files);
+
+        // Assert
+        Assert.Equal(name, result.Filename);
+        Assert.Equal(name, result.OriginalFilename);
+    }
+
+    private async Task<DebridClientTorrent> MapTorrent(String name, params String[] files)
+    {
+        var torrents = new List<TorrentInfoResult>
+        {
+            new()
+            {
+                Id = 12345,
+                Hash = "hash1",
+                Name = name,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+                Files = files.Select((file, index) => new TorrentInfoResultFile
+                             {
+                                 Id = index,
+                                 Name = file
+                             })
+                             .ToList()
+            }
+        };
+
+        var clientMock = new Mock<TorBoxDebridClient>(_loggerMock.Object, _httpClientFactoryMock.Object, _fileFilterMock.Object, _coordinatorMock.Object, _settings);
+        clientMock.Protected().Setup<Task<IEnumerable<TorrentInfoResult>?>>("GetCurrentTorrents").ReturnsAsync(torrents);
+        clientMock.Protected().Setup<Task<IEnumerable<TorrentInfoResult>?>>("GetQueuedTorrents").ReturnsAsync(new List<TorrentInfoResult>());
+        clientMock.Protected().Setup<Task<IEnumerable<UsenetInfoResult>?>>("GetCurrentUsenet").ReturnsAsync(new List<UsenetInfoResult>());
+        clientMock.Protected().Setup<Task<IEnumerable<UsenetInfoResult>?>>("GetQueuedUsenet").ReturnsAsync(new List<UsenetInfoResult>());
+
+        return Assert.Single(await clientMock.Object.GetDownloads());
+    }
+
+    [Fact]
     public async Task GetAvailableFiles_ReturnsTorrentFiles_WhenTorrentFound()
     {
         // Arrange
