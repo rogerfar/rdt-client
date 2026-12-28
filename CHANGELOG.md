@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+- Fixed slow downloads to NFS shares with the Bezzad downloader, by updating the Downloader library to 7.1.1.
+- Fixed an unhandled exception in the web UI's API when checking or adding a link that isn't a valid magnet link, such as a bare info hash. The request is now rejected with "Invalid magnet link".
+- Fixed the "Run external program on torrent completion" setting doing nothing when no files are downloaded to the host.
 - Fixed season packs being named after a single episode when TorBox reports the name of one of the files as the torrent name, which made Sonarr import only that episode and delete the rest. The torrent's root folder is now used as the name.
 
 ## [2.0.149] - 2026-12-24
