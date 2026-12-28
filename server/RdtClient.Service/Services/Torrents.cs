@@ -694,7 +694,7 @@ public class Torrents(
         }
     }
 
-    public async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
+    public virtual async Task<IList<DebridClientAvailableFile>> GetAvailableFiles(String hash)
     {
         var result = await DebridClient.GetAvailableFiles(hash);
 
@@ -1658,11 +1658,15 @@ public class Torrents(
             torrentPath = Path.Combine(downloadPath, torrent.RdName ?? "Unknown");
             filePath = torrentPath;
 
-            var files = fileSystem.Directory.GetFiles(filePath);
-
-            if (files.Length == 1)
+            // Without downloads there is no directory on the host.
+            if (downloadsForTorrent.Count > 0)
             {
-                filePath = Path.Combine(torrentPath, files[0]);
+                var files = fileSystem.Directory.GetFiles(filePath);
+
+                if (files.Length == 1)
+                {
+                    filePath = Path.Combine(torrentPath, files[0]);
+                }
             }
         }
 

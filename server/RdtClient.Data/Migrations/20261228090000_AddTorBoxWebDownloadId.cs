@@ -7,7 +7,7 @@ using RdtClient.Data.Data;
 namespace RdtClient.Data.Migrations;
 
 [DbContext(typeof(DataContext))]
-[Migration("20261217090255_AddTorBoxWebDownloadId")]
+[Migration("20261228090000_AddTorBoxWebDownloadId")]
 public class AddTorBoxWebDownloadId : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
