@@ -867,13 +867,27 @@ public class Torrents(
         {
             Log($"Deleting RealDebrid Torrent", torrent);
 
+            // A sync that is already running would write the old status back.
+            await RealDebridUpdateLock.WaitAsync();
+
             try
             {
                 await DebridClient.Delete(torrent);
+
+                if (!deleteData)
+                {
+                    torrent.RdStatusRaw = "deleted";
+
+                    await torrentData.UpdateRdData(torrent);
+                }
             }
             catch
             {
                 // ignored
+            }
+            finally
+            {
+                RealDebridUpdateLock.Release();
             }
         }
 
@@ -1740,7 +1754,8 @@ public class Torrents(
 
     private async Task UpdateTorrentClientData(Torrent torrent, DebridClientTorrent? torrentClientTorrent = null)
     {
-        if (torrent.Type == DownloadType.Ddl)
+        // The provider can still show a torrent for a while after it was deleted there.
+        if (torrent is { Type: DownloadType.Ddl } or { RdStatusRaw: "deleted", Completed: not null })
         {
             return;
         }

@@ -421,7 +421,9 @@ public class TorrentRunner(
             }
             else
             {
-                var downloadingTorrentsCount = allTorrents.Count(m => m.RdStatus is not (TorrentStatus.Queued or TorrentStatus.Finished or TorrentStatus.Error));
+                // "deleted" means the torrent is gone from the provider, so it no longer takes up a download there.
+                var downloadingTorrentsCount = allTorrents.Count(m => m.RdStatus is not (TorrentStatus.Queued or TorrentStatus.Finished or TorrentStatus.Error)
+                                                                      && m.RdStatusRaw != "deleted");
 
                 var maxParallelDownloads = settings.Current.Provider.MaxParallelDownloads;
 
