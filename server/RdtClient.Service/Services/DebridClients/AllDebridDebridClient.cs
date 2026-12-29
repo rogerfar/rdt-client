@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Text.Json;
 using AllDebridNET;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
@@ -52,11 +53,99 @@ public class AllDebridNetClientFactory(ILogger<AllDebridNetClientFactory> logger
     }
 }
 
-public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDebridNetClientFactory allDebridNetClientFactory, IDownloadableFileFilter fileFilter) : IDebridClient
+public class AllDebridDebridClient(
+    ILogger<AllDebridDebridClient> logger,
+    IAllDebridNetClientFactory allDebridNetClientFactory,
+    IDownloadableFileFilter fileFilter,
+    IHttpClientFactory httpClientFactory) : IDebridClient
 {
+    private const String HostersUrl = "https://api.alldebrid.com/v4.1/user/hosts";
+
     private static readonly Int64 SessionId = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     private static List<DebridClientTorrent> _cache = [];
     private static Int64 _sessionCounter;
+
+    public Boolean SupportsDirectDownloads => true;
+    public Boolean SupportsHosterDiscovery => true;
+
+    public async Task<DebridClientHosters> GetHosters(String apiKey, String? apiHostname, CancellationToken cancellationToken)
+    {
+        var root = await HosterDiscovery.GetJson(httpClientFactory, apiKey, HostersUrl, GetHosterError, cancellationToken);
+
+        if (HosterDiscovery.GetString(root, "status") != "success" ||
+            HosterDiscovery.GetProperty(root, "data") is not { } data ||
+            HosterDiscovery.GetProperty(data, "hosts") is not { } hosts)
+        {
+            throw HosterDiscovery.InvalidResponse();
+        }
+
+        var result = new DebridClientHosters
+        {
+            AccountSpecific = true
+        };
+
+        // An empty list of hosts is serialized as an array instead of an object.
+        if (hosts.ValueKind == JsonValueKind.Array && hosts.GetArrayLength() == 0)
+        {
+            return result;
+        }
+
+        if (hosts.ValueKind != JsonValueKind.Object)
+        {
+            throw HosterDiscovery.InvalidResponse();
+        }
+
+        foreach (var property in hosts.EnumerateObject())
+        {
+            if (property.Value.ValueKind == JsonValueKind.Object)
+            {
+                result.Hosters.Add(MapHoster(property.Name, property.Value));
+            }
+        }
+
+        return result;
+    }
+
+    private static HosterDiscoveryError? GetHosterError(JsonElement root)
+    {
+        if (HosterDiscovery.GetString(root, "status") != "error")
+        {
+            return null;
+        }
+
+        var code = HosterDiscovery.GetProperty(root, "error") is { } error ? HosterDiscovery.GetString(error, "code") : null;
+
+        return code switch
+        {
+            "AUTH_BAD_APIKEY" or "AUTH_MISSING_APIKEY" => HosterDiscoveryError.AuthenticationFailed,
+            "AUTH_BLOCKED" or "AUTH_USER_BANNED" => HosterDiscoveryError.AccessDenied,
+            _ => HosterDiscoveryError.Unavailable
+        };
+    }
+
+    private static DebridClientHoster MapHoster(String key, JsonElement host)
+    {
+        var quota = HosterDiscovery.GetInt64(host, "quota");
+        var quotaType = HosterDiscovery.GetString(host, "quotaType");
+        var type = HosterDiscovery.GetString(host, "type");
+
+        return new()
+        {
+            Name = HosterDiscovery.GetString(host, "name") ?? key,
+            Type = type,
+            Domains = HosterDiscovery.GetDomains(host, "domains"),
+
+            // AllDebrid only tests some of its hosts.
+            Operational = HosterDiscovery.GetBoolean(host, "status"),
+
+            // A premium host needs a subscription, and the response does not say whether the account has one.
+            AccountAccessible = type == "free" ? true : null,
+            QuotaSufficient = quota == null ? null : quota > 0,
+            TrafficRemainingBytes = quotaType == "traffic" ? quota * 1_000_000 : null,
+            LinksRemaining = quotaType == "nb_download" ? quota : null,
+            SimultaneousDownloadsRemaining = HosterDiscovery.GetInt64(host, "limitSimuDl")
+        };
+    }
 
     public async Task<IList<DebridClientTorrent>> GetDownloads()
     {

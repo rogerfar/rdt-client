@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using RdtClient.Data.Enums;
@@ -25,6 +26,103 @@ public class TorBoxDebridClient(
     private readonly Dictionary<String, Int32> _queuedIds = new(StringComparer.OrdinalIgnoreCase);
 
     private TimeSpan? _offset;
+
+    public Boolean SupportsDirectDownloads => true;
+    public Boolean SupportsHosterDiscovery => true;
+
+    public async Task<DebridClientHosters> GetHosters(String apiKey, String? apiHostname, CancellationToken cancellationToken)
+    {
+        var root = await HosterDiscovery.GetJson(httpClientFactory, apiKey, $"https://{TorBoxApiHost}/v1/api/webdl/hosters", GetHosterError, cancellationToken);
+
+        if (HosterDiscovery.GetProperty(root, "data") is not { ValueKind: JsonValueKind.Array } data)
+        {
+            throw HosterDiscovery.InvalidResponse();
+        }
+
+        var result = new DebridClientHosters
+        {
+            AccountSpecific = true
+        };
+
+        foreach (var host in data.EnumerateArray())
+        {
+            if (HosterDiscovery.GetString(host, "name") is { } name)
+            {
+                result.Hosters.Add(MapHoster(name, host));
+            }
+        }
+
+        return result;
+    }
+
+    private static HosterDiscoveryError? GetHosterError(JsonElement root)
+    {
+        if (HosterDiscovery.GetBoolean(root, "success") != false)
+        {
+            return null;
+        }
+
+        return HosterDiscovery.GetString(root, "error") switch
+        {
+            "BAD_TOKEN" or "NO_AUTH" or "AUTH_ERROR" => HosterDiscoveryError.AuthenticationFailed,
+            "PLAN_RESTRICTED_FEATURE" => HosterDiscoveryError.AccessDenied,
+            "RATE_LIMIT" => HosterDiscoveryError.RateLimited,
+            _ => HosterDiscoveryError.Unavailable
+        };
+    }
+
+    private static DebridClientHoster MapHoster(String name, JsonElement host)
+    {
+        var links = GetQuota(host, "daily_link_limit", "daily_link_used");
+        var bandwidth = GetQuota(host, "daily_bandwidth_limit", "daily_bandwidth_used");
+        var maxFileSize = HosterDiscovery.GetInt64(host, "per_link_size_limit");
+
+        Boolean? quotaSufficient = null;
+
+        if (links.Sufficient == false || bandwidth.Sufficient == false)
+        {
+            quotaSufficient = false;
+        }
+        else if (links.Sufficient == true && bandwidth.Sufficient == true)
+        {
+            quotaSufficient = true;
+        }
+
+        return new()
+        {
+            Name = name,
+            Type = HosterDiscovery.GetString(host, "type"),
+            Domains = HosterDiscovery.GetDomains(host, "domains"),
+            Operational = HosterDiscovery.GetBoolean(host, "status"),
+            Note = HosterDiscovery.GetString(host, "note"),
+            QuotaSufficient = quotaSufficient,
+            LinksRemaining = links.Remaining,
+            TrafficRemainingBytes = bandwidth.Remaining,
+            MaxFileSizeBytes = maxFileSize > 0 ? maxFileSize : null
+        };
+    }
+
+    private static (Int64? Remaining, Boolean? Sufficient) GetQuota(JsonElement host, String limitName, String usedName)
+    {
+        var limit = HosterDiscovery.GetInt64(host, limitName);
+
+        // A limit of 0 means unlimited.
+        if (limit == 0)
+        {
+            return (null, true);
+        }
+
+        var used = HosterDiscovery.GetInt64(host, usedName);
+
+        if (limit == null || used == null)
+        {
+            return (null, null);
+        }
+
+        var remaining = Math.Max(0, limit.Value - used.Value);
+
+        return (remaining, remaining > 0);
+    }
 
     public async Task<IList<DebridClientTorrent>> GetDownloads()
     {
