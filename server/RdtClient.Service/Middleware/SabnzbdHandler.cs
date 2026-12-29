@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using RdtClient.Data.Enums;
+using RdtClient.Service.Helpers;
 using RdtClient.Service.Services;
 
 namespace RdtClient.Service.Middleware;
@@ -45,6 +46,15 @@ public class SabnzbdHandler(Authentication authentication, IHttpContextAccessor 
                 return value;
             }
 
+            var apiKey = GetParam("apikey");
+
+            if (ApiKeyHelper.IsValid(settings.Current.General.ApiKey, apiKey))
+            {
+                context.Succeed(requirement);
+
+                return;
+            }
+
             var maUsername = GetParam("ma_username");
             var maPassword = GetParam("ma_password");
 
@@ -65,7 +75,12 @@ public class SabnzbdHandler(Authentication authentication, IHttpContextAccessor 
                 return;
             }
 
-            var apiKey = GetParam("apikey");
+            if (ApiKeyHelper.HasValidHeader(request, settings.Current.General.ApiKey))
+            {
+                context.Succeed(requirement);
+
+                return;
+            }
 
             if (!String.IsNullOrWhiteSpace(apiKey))
             {

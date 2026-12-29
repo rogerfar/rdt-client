@@ -57,6 +57,7 @@ public static class DiConfig
 
         services.AddScoped<IAuthorizationHandler, AuthSettingHandler>();
         services.AddScoped<IAuthorizationHandler, SabnzbdHandler>();
+        services.AddScoped<IAuthorizationHandler, SessionHandler>();
 
         services.AddHostedService<DiskSpaceMonitor>();
         services.AddHostedService<ProviderUpdater>();

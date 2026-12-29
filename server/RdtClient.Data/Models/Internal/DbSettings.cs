@@ -80,6 +80,10 @@ Supports the following parameters:
     [Description("How to authenticate with the client. WARNING: when set to None anyone with access to the URL can use the client without any credentials.")]
     public AuthenticationType AuthenticationType { get; set; } = AuthenticationType.UserNamePassword;
 
+    [DisplayName("API Key")]
+    [Description("Optional. Applications can use this key instead of your username and password, in the X-Api-Key or Authorization: Bearer header, or as the apikey of the SABnzbd API. It does not give access to these settings.")]
+    public String? ApiKey { get; set; } = null;
+
     [DisplayName("Copy added torrent files")]
     [Description("When a torrent file or magnet is added, create a copy in this directory.")]
     public String? CopyAddedTorrents { get; set; } = null;

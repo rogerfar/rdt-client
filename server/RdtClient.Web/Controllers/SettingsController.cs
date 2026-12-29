@@ -13,7 +13,7 @@ using DownloadClient = RdtClient.Data.Enums.DownloadClient;
 
 namespace RdtClient.Web.Controllers;
 
-[Authorize(Policy = "AuthSetting")]
+[Authorize(Policy = "Session")]
 [Route("Api/Settings")]
 public class SettingsController(ISettings settings, Torrents torrents) : Controller
 {
@@ -43,6 +43,29 @@ public class SettingsController(ISettings settings, Torrents torrents) : Control
         {
             return BadRequest(ex.Message);
         }
+
+        return Ok();
+    }
+
+    [HttpPost]
+    [Route("ApiKey")]
+    public async Task<ActionResult> GenerateApiKey()
+    {
+        var apiKey = ApiKeyHelper.Generate();
+
+        await settings.Update("General:ApiKey", apiKey);
+
+        return Ok(new
+        {
+            apiKey
+        });
+    }
+
+    [HttpDelete]
+    [Route("ApiKey")]
+    public async Task<ActionResult> RemoveApiKey()
+    {
+        await settings.Update("General:ApiKey", null);
 
         return Ok();
     }

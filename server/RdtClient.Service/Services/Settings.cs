@@ -1,4 +1,6 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using RdtClient.Data.Data;
 using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Internal;
@@ -23,6 +25,8 @@ public interface ISettings
 
 public class Settings(IServiceScopeFactory serviceScopeFactory) : ISettings
 {
+    private const String ApiKeySettingId = "General:ApiKey";
+
     public static readonly LoggingLevelSwitch LoggingLevelSwitch = new(LogEventLevel.Debug);
 
     public static DbSettings Get => SettingData.Get;
@@ -40,6 +44,15 @@ public class Settings(IServiceScopeFactory serviceScopeFactory) : ISettings
 
     public async Task Update(IList<SettingProperty> settings)
     {
+        // The API key is only set by generating one, so a weak or chosen key cannot be saved. An unchanged value is
+        // accepted and left out, which lets a client send back every setting it has read.
+        if (settings.Any(m => m.Key == ApiKeySettingId && !IsCurrentApiKey(m.Value)))
+        {
+            throw new ValidationException("API Key: the key cannot be set by saving the settings, generate or remove it instead.");
+        }
+
+        settings = settings.Where(m => m.Key != ApiKeySettingId).ToList();
+
         DownloadPathSettingsValidator.ValidateUpdates(settings, Current.DownloadClient);
 
         using var scope = serviceScopeFactory.CreateScope();
@@ -63,6 +76,16 @@ public class Settings(IServiceScopeFactory serviceScopeFactory) : ISettings
         var settingData = scope.ServiceProvider.GetRequiredService<SettingData>();
 
         await settingData.Update(settingId, value);
+    }
+
+    private Boolean IsCurrentApiKey(Object? value)
+    {
+        if (value is JsonElement { ValueKind: JsonValueKind.Null })
+        {
+            value = null;
+        }
+
+        return String.Equals(value?.ToString() ?? "", Current.General.ApiKey ?? "", StringComparison.Ordinal);
     }
 
     private static String GetDefaultSavePath(DbSettings settings)

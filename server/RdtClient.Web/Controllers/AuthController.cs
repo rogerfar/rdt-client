@@ -67,7 +67,7 @@ public class AuthController(Authentication authentication, ISettings settings) :
         return Ok();
     }
 
-    [Authorize(Policy = "AuthSetting")]
+    [Authorize(Policy = "Session")]
     [Route("SetupProvider")]
     [HttpPost]
     public async Task<ActionResult> SetupProvider([FromBody] AuthControllerSetupProviderRequest? request)
@@ -131,7 +131,7 @@ public class AuthController(Authentication authentication, ISettings settings) :
 
     [Route("Update")]
     [HttpPost]
-    [Authorize(Policy = "AuthSetting")]
+    [Authorize(Policy = "Session")]
     public async Task<ActionResult> Update([FromBody] AuthControllerUpdateRequest? request)
     {
         if (request == null)

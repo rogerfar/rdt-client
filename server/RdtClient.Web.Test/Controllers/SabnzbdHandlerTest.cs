@@ -11,6 +11,8 @@ namespace RdtClient.Web.Test.Controllers;
 
 public class SabnzbdHandlerTest
 {
+    private const String Key = "0123456789abcdef0123456789abcdef";
+
     private readonly Mock<Authentication> _authenticationMock;
     private readonly SabnzbdHandler _handler;
     private readonly Mock<IHttpContextAccessor> _httpContextAccessorMock;
@@ -288,6 +290,78 @@ public class SabnzbdHandlerTest
 
         // Assert
         Assert.False(context.HasSucceeded, "HasSucceeded should be false when credentials are missing");
+    }
+
+    [Theory]
+    [InlineData("?apikey=" + Key)]
+    [InlineData("?ma_username=user&ma_password=wrong&apikey=" + Key)]
+    public async Task HandleAsync_GeneratedApiKeyInQuery_SucceedsWithoutLogin(String query)
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.QueryString = new(query);
+
+        Assert.True(await Handle(httpContext));
+        _authenticationMock.Verify(a => a.Login(It.IsAny<String>(), It.IsAny<String>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleAsync_GeneratedApiKeyInForm_Succeeds()
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.ContentType = "application/x-www-form-urlencoded";
+
+        httpContext.Request.Form = new FormCollection(new()
+        {
+            {
+                "apikey", Key
+            }
+        });
+
+        Assert.True(await Handle(httpContext));
+    }
+
+    [Theory]
+    [InlineData("X-Api-Key", Key)]
+    [InlineData("Authorization", "Bearer " + Key)]
+    public async Task HandleAsync_GeneratedApiKeyInHeader_Succeeds(String header, String value)
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers[header] = value;
+
+        Assert.True(await Handle(httpContext));
+    }
+
+    [Theory]
+    [InlineData("?apikey=")]
+    [InlineData("?apikey=wrong")]
+    public async Task HandleAsync_EmptyOrWrongApiKey_DoesNotSucceed(String query)
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.QueryString = new(query);
+
+        Assert.False(await Handle(httpContext));
+    }
+
+    [Theory]
+    [InlineData("?apikey=")]
+    [InlineData("?apikey=" + Key)]
+    public async Task HandleAsync_NoApiKeyConfigured_DoesNotSucceed(String query)
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.QueryString = new(query);
+
+        Assert.False(await Handle(httpContext, null));
+    }
+
+    private async Task<Boolean> Handle(HttpContext httpContext, String? configuredKey = Key)
+    {
+        _settings.Current.General.ApiKey = configuredKey;
+        _httpContextAccessorMock.Setup(a => a.HttpContext).Returns(httpContext);
+
+        var context = CreateContext(httpContext);
+        await _handler.HandleAsync(context);
+
+        return context.HasSucceeded;
     }
 
     private AuthorizationHandlerContext CreateContext(HttpContext? httpContext = null)

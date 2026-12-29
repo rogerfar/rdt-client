@@ -22,7 +22,36 @@
         @if (setting.type !== "Boolean" && setting.type !== "Object") {
           <label class="label">{{ setting.displayName }}</label>
         }
-        @switch (setting.type) {
+        @switch (setting.key === "General:ApiKey" ? "ApiKey" : setting.type) {
+          @case ("ApiKey") {
+            <div class="control">
+              <input class="input" type="text" readonly placeholder="No API key" [value]="setting.value ?? ''" />
+            </div>
+            <div class="buttons mt-2 mb-0">
+              @if (setting.value) {
+                <button class="button is-info" type="button" (click)="copyApiKey(setting)" [disabled]="apiKeyBusy">
+                  {{ apiKeyCopied ? "Copied" : "Copy" }}
+                </button>
+              }
+              <button
+                class="button is-warning"
+                type="button"
+                (click)="generateApiKey(setting)"
+                [disabled]="apiKeyBusy"
+                [ngClass]="{ 'is-loading': apiKeyBusy }"
+              >
+                {{ setting.value ? "Regenerate" : "Generate" }}
+              </button>
+              @if (setting.value) {
+                <button class="button is-danger" type="button" (click)="removeApiKey(setting)" [disabled]="apiKeyBusy">
+                  Remove
+                </button>
+              }
+            </div>
+            @if (apiKeyError) {
+              <p class="help is-danger">{{ apiKeyError }}</p>
+            }
+          }
           @case ("String") {
             <div class="control">
               <input class="input" type="text" [(ngModel)]="setting.value" />

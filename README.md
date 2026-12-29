@@ -230,6 +230,18 @@ Notes:
 - If you forgot your logins simply delete the `rdtclient.db` and restart the service.
 - A log file is written to your persistent path as `rdtclient.log`. When you run into issues please change the loglevel in your docker script to `Debug`.
 
+### API key
+
+Applications can use an API key instead of your username and password. There is no key by default: go to **Settings → General → API Key** and click **Generate**. **Regenerate** replaces the key and **Remove** deletes it; either way the old key stops working immediately.
+
+Send the key in the `X-Api-Key` header or as `Authorization: Bearer <key>`. The SABnzbd API also accepts it as the `apikey` parameter.
+
+```
+curl -H "X-Api-Key: <key>" http://127.0.0.1:6500/api/v2/torrents/info
+```
+
+The key gives access to the torrents and the qBittorrent and SABnzbd APIs, but not to the settings or the login.
+
 ### Connecting Sonarr/Radarr
 
 RdtClient emulates the qBittorrent web protocol and allows applications to use those APIs. This way you can use Sonarr and Radarr to download directly from RealDebrid.
@@ -241,7 +253,7 @@ RdtClient emulates the qBittorrent web protocol and allows applications to use t
 1. Click `qBittorrent` in the list.
 1. Enter the IP or hostname of the RealDebridClient in the `Host` field.
 1. Enter the 6500 in the `Port` field.
-1. Enter your Username/Password you setup above in the Username/Password field.
+1. Enter your Username/Password you setup above in the Username/Password field. Or, to use an [API key](#api-key), put it in the `API Key` field and leave Username/Password empty.
 1. Set the category to `sonarr` for Sonarr or `radarr` for Radarr.
 1. Leave the other settings as is.
 1. Hit `Test` and then `Save` if all is well.
@@ -262,7 +274,7 @@ RdtClient also emulates part of the SABnzbd API so Sonarr and Radarr can add NZB
 1. Enter `6500` in the `Port` field.
 1. Enable `Use SSL` only if you access RdtClient through HTTPS.
 1. Leave `URL Base` empty unless RdtClient is configured with a `BasePath`, for example `/rdt`.
-1. If RdtClient authentication is enabled, leave `API Key` empty and enter your RdtClient username and password. If your client only supports an API key, enter `{username}:{password}` in `API Key`.
+1. If RdtClient authentication is enabled, enter your RdtClient [API key](#api-key) in `API Key` and leave username/password empty. You can also leave `API Key` empty and enter your RdtClient username and password, or, if your client only supports an API key, enter `{username}:{password}` in `API Key`.
 1. If RdtClient authentication is disabled, enter any value in `API Key`, for example `rdtclient`, and leave username/password empty.
 1. Set the category to `sonarr` for Sonarr or `radarr` for Radarr.
 1. Hit `Test` and then `Save` if all is well.

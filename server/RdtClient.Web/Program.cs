@@ -80,6 +80,11 @@ builder.Services.AddAuthorizationBuilder()
                   {
                       policyCorrectUser.Requirements.Add(new AuthSettingRequirement());
                   })
+       .AddPolicy("Session",
+                  policyCorrectUser =>
+                  {
+                      policyCorrectUser.Requirements.Add(new SessionRequirement());
+                  })
        .AddPolicy("Sabnzbd",
                   policyCorrectUser =>
                   {

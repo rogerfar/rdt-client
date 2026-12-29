@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { Setting } from '../models/setting.model';
 import { NgClass, KeyValuePipe } from '@angular/common';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { FormsModule } from '@angular/forms';
 import { Nl2BrPipe } from '../nl2br.pipe';
 import { FileSizePipe } from '../filesize.pipe';
@@ -16,6 +17,7 @@ import { SettingsService } from '../settings.service';
 })
 export class SettingsComponent implements OnInit {
   private settingsService = inject(SettingsService);
+  private clipboard = inject(Clipboard);
 
   public activeTab = 0;
 
@@ -37,6 +39,11 @@ export class SettingsComponent implements OnInit {
   public testAria2cConnectionSuccess: string = null;
 
   public canRegisterMagnetHandler = false;
+
+  public apiKeyBusy = false;
+  public apiKeyCopied = false;
+  public apiKeyError: string = null;
+  private apiKeyCopiedTimeout: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void {
     this.reset();
@@ -69,7 +76,7 @@ export class SettingsComponent implements OnInit {
 
     const settingsToSave = this.tabs
       .flatMap((m) => m.settings)
-      .filter((m) => m.type !== 'Object')
+      .filter((m) => m.type !== 'Object' && m.key !== 'General:ApiKey')
       .filter((m) => !this.savedValues.has(m.key) || this.savedValues.get(m.key) !== m.value);
 
     this.settingsService.update(settingsToSave).subscribe({
@@ -84,6 +91,84 @@ export class SettingsComponent implements OnInit {
         this.error = typeof err.error === 'string' ? err.error : (err.message ?? 'Unable to save settings.');
       },
     });
+  }
+
+  public generateApiKey(setting: Setting): void {
+    if (
+      setting.value &&
+      !confirm('Generate a new API key? Applications using the current key will stop working until you update them.')
+    ) {
+      return;
+    }
+
+    this.startApiKeyAction();
+
+    this.settingsService.generateApiKey().subscribe({
+      next: (result) => this.setApiKey(setting, result.apiKey),
+      error: (err) => this.failApiKeyAction(err, 'Unable to generate the API key.'),
+    });
+  }
+
+  public removeApiKey(setting: Setting): void {
+    if (!confirm('Remove the API key? Applications using it will stop working.')) {
+      return;
+    }
+
+    this.startApiKeyAction();
+
+    this.settingsService.removeApiKey().subscribe({
+      next: () => this.setApiKey(setting, null),
+      error: (err) => this.failApiKeyAction(err, 'Unable to remove the API key.'),
+    });
+  }
+
+  public async copyApiKey(setting: Setting): Promise<void> {
+    this.apiKeyError = null;
+    this.apiKeyCopied = false;
+
+    const apiKey = setting.value as string;
+
+    // navigator.clipboard only exists in a secure context, and the client is often served over plain HTTP.
+    if (window.isSecureContext && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(apiKey);
+        this.showApiKeyCopied();
+
+        return;
+      } catch {
+        // Fall back below.
+      }
+    }
+
+    if (this.clipboard.copy(apiKey)) {
+      this.showApiKeyCopied();
+    } else {
+      this.apiKeyError = 'Unable to copy the API key, select it and copy it manually.';
+    }
+  }
+
+  private showApiKeyCopied(): void {
+    clearTimeout(this.apiKeyCopiedTimeout);
+    this.apiKeyCopied = true;
+    this.apiKeyCopiedTimeout = setTimeout(() => (this.apiKeyCopied = false), 2000);
+  }
+
+  private startApiKeyAction(): void {
+    this.apiKeyBusy = true;
+    this.apiKeyCopied = false;
+    this.apiKeyError = null;
+  }
+
+  // The key is already saved by the server: remember it as saved, without touching other unsaved changes.
+  private setApiKey(setting: Setting, apiKey: string): void {
+    setting.value = apiKey;
+    this.savedValues.set(setting.key, apiKey);
+    this.apiKeyBusy = false;
+  }
+
+  private failApiKeyAction(err: any, message: string): void {
+    this.apiKeyBusy = false;
+    this.apiKeyError = typeof err.error === 'string' && err.error ? err.error : message;
   }
 
   public testDownloadPath(): void {
