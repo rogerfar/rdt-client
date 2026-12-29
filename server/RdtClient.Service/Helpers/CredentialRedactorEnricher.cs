@@ -2,11 +2,15 @@ using System.Reflection;
 using RdtClient.Service.Services;
 using Serilog.Core;
 using Serilog.Events;
+using Serilog.Parsing;
 
 namespace RdtClient.Service.Helpers;
 
 public class CredentialRedactorEnricher : ILogEventEnricher
 {
+    private static readonly FieldInfo MessageTemplateField = typeof(LogEvent).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+                                                                             .Single(f => f.FieldType == typeof(MessageTemplate));
+
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
     {
         var sensitiveValues = new List<String>();
@@ -32,24 +36,22 @@ public class CredentialRedactorEnricher : ILogEventEnricher
             sensitiveValues.Add(dsPassword);
         }
 
+        var clientApiKey = Settings.Get.General.ApiKey;
+
+        if (!String.IsNullOrWhiteSpace(clientApiKey) && clientApiKey.Length > 5)
+        {
+            sensitiveValues.Add(clientApiKey);
+        }
+
         if (sensitiveValues.Count == 0)
         {
             return;
         }
 
+        RedactMessageTemplate(logEvent, sensitiveValues);
+
         foreach (var sensitiveValue in sensitiveValues)
         {
-            // Redact in the message template
-            if (logEvent.MessageTemplate.Text.Contains(sensitiveValue))
-            {
-                var newText = logEvent.MessageTemplate.Text.Replace(sensitiveValue, "*****");
-
-                var field = typeof(MessageTemplate).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
-                                                   .FirstOrDefault(f => f.FieldType == typeof(String));
-
-                field?.SetValue(logEvent.MessageTemplate, newText);
-            }
-
             // Redact in properties
             var propertiesToUpdate = new List<LogEventProperty>();
 
@@ -66,6 +68,19 @@ public class CredentialRedactorEnricher : ILogEventEnricher
             {
                 logEvent.AddOrUpdateProperty(property);
             }
+        }
+    }
+
+    // An interpolated message has the values in its template, and Serilog renders from the template's tokens. The template
+    // is cached and shared between events, so this event gets a new one instead of having the original changed.
+    private static void RedactMessageTemplate(LogEvent logEvent, List<String> sensitiveValues)
+    {
+        var text = logEvent.MessageTemplate.Text;
+        var redactedText = sensitiveValues.Aggregate(text, (current, sensitiveValue) => current.Replace(sensitiveValue, "*****"));
+
+        if (redactedText != text)
+        {
+            MessageTemplateField.SetValue(logEvent, new MessageTemplateParser().Parse(redactedText));
         }
     }
 }

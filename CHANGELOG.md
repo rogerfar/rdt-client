@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- An optional API key that applications can use instead of your username and password, including Sonarr/Radarr through both the qBittorrent and SABnzbd APIs. There is no key by default; generate, copy or remove it under Settings → General. The key does not give access to the settings or the login.
+
+### Fixed
+- Fixed configured secrets, such as the debrid provider API key, the aria2 secret and the Download Station password, not being masked in some log messages.
+
 ## [2.0.150] - 2026-12-28
 ### Added
 - Direct downloads from file hosts through Debrid-Link, using the existing provider API key. Submit individual file links; folder links are not supported.

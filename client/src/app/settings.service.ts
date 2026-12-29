@@ -25,6 +25,14 @@ export class SettingsService {
     return this.http.put<void>(`${this.baseHref}Api/Settings`, [{ key, value }]);
   }
 
+  public generateApiKey(): Observable<{ apiKey: string }> {
+    return this.http.post<{ apiKey: string }>(`${this.baseHref}Api/Settings/ApiKey`, {});
+  }
+
+  public removeApiKey(): Observable<void> {
+    return this.http.delete<void>(`${this.baseHref}Api/Settings/ApiKey`);
+  }
+
   public getProfile(): Observable<Profile> {
     return this.http.get<Profile>(`${this.baseHref}Api/Settings/Profile`);
   }
