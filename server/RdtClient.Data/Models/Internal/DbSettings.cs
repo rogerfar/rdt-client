@@ -268,6 +268,10 @@ For HIGHWAY, log in to your HIGHWAY Center and create a token under ""Sitzungen"
     [Description("The interval to check the torrents info on the providers API. Minumum is 3 seconds. When there are no active downloads this limit is increased * 3.")]
     public Int32 CheckInterval { get; set; } = 10;
 
+    [DisplayName("Keep original torrent name")]
+    [Description("When selected, a torrent keeps the name it was added with (the magnet link name or the torrent file name) instead of being renamed to the name the provider reports. Use this when Sonarr/Radarr lose the release group on import because the provider names downloads after the file inside the torrent. Only applies to torrents, not NZBs or direct downloads, and only when a name was given when the torrent was added.")]
+    public Boolean KeepOriginalTorrentName { get; set; } = false;
+
     [DisplayName("Max parallel downloads")]
     [Description("Limits the number of torrents that will be sent for downloading on the debrid provider at the same time. If set to 0, all downloads will be sent immediately without queuing.")]
     public Int32 MaxParallelDownloads { get; set; } = 0;

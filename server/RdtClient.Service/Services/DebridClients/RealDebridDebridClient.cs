@@ -164,15 +164,9 @@ public class RealDebridDebridClient(ILogger<RealDebridDebridClient> logger, IHtt
                 torrentClientTorrent = await GetInfo(torrent.RdId) ?? throw new($"Resource not found");
             }
 
-            if (!String.IsNullOrWhiteSpace(torrentClientTorrent.Filename))
-            {
-                torrent.RdName = torrentClientTorrent.Filename;
-            }
+            ProviderNameHelper.Apply(torrent, torrentClientTorrent.Filename);
 
-            if (!String.IsNullOrWhiteSpace(torrentClientTorrent.OriginalFilename))
-            {
-                torrent.RdName = torrentClientTorrent.OriginalFilename;
-            }
+            ProviderNameHelper.Apply(torrent, torrentClientTorrent.OriginalFilename);
 
             if (torrentClientTorrent.Bytes > 0)
             {

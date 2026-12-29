@@ -264,10 +264,7 @@ public class HighwayDebridClient(
                 rdTorrent = Map(transfer);
             }
 
-            if (!String.IsNullOrWhiteSpace(rdTorrent.Filename))
-            {
-                torrent.RdName = rdTorrent.Filename;
-            }
+            ProviderNameHelper.Apply(torrent, rdTorrent.Filename);
 
             if (rdTorrent.Bytes > 0)
             {
