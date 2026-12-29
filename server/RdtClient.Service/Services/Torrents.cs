@@ -871,9 +871,9 @@ public class Torrents(
             {
                 await DebridClient.Delete(torrent);
             }
-            catch
+            catch (Exception ex)
             {
-                // ignored
+                logger.LogWarning(ex, "Could not delete torrent {TorrentName} ({Hash}) from the debrid provider", torrent.RdName, torrent.Hash);
             }
         }
 
