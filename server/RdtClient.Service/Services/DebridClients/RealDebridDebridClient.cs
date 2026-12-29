@@ -1,4 +1,5 @@
-﻿using System.Web;
+﻿using System.Text.Json;
+using System.Web;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using RDNET;
@@ -12,10 +13,169 @@ using Torrent = RDNET.Torrent;
 
 namespace RdtClient.Service.Services.DebridClients;
 
-public class RealDebridDebridClient(ILogger<RealDebridDebridClient> logger, IHttpClientFactory httpClientFactory, IDownloadableFileFilter fileFilter, ISettings settings)
+public class RealDebridDebridClient(
+    ILogger<RealDebridDebridClient> logger,
+    IHttpClientFactory httpClientFactory,
+    IDownloadableFileFilter fileFilter,
+    ISettings settings,
+    IRateLimitCoordinator coordinator)
     : IDebridClient
 {
+    private const String DefaultApiHostname = "api.real-debrid.com";
+
     private TimeSpan? _offset;
+
+    public Boolean SupportsDirectDownloads => true;
+    public Boolean SupportsHosterDiscovery => true;
+
+    public async Task<DebridClientHosters> GetHosters(String apiKey, String? apiHostname, CancellationToken cancellationToken)
+    {
+        var baseUrl = $"https://{(String.IsNullOrWhiteSpace(apiHostname) ? DefaultApiHostname : apiHostname.Trim())}/rest/1.0/";
+
+        if (Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
+        {
+            var cooldown = coordinator.GetRemainingCooldown(uri.Host);
+
+            if (cooldown > TimeSpan.Zero)
+            {
+                throw new HosterDiscoveryException(HosterDiscoveryError.RateLimited, cooldown);
+            }
+        }
+
+        var statusCall = Get("hosts/status");
+        var trafficCall = HosterDiscovery.Optional(Get("traffic"));
+        var domainsCall = HosterDiscovery.Optional(Get("hosts/domains"));
+
+        await HosterDiscovery.WhenAll(statusCall, trafficCall, domainsCall);
+
+        return MapHosters(await statusCall, await trafficCall, await domainsCall);
+
+        Task<JsonElement> Get(String path)
+        {
+            return HosterDiscovery.GetJson(httpClientFactory, apiKey, baseUrl + path, GetHosterError, cancellationToken);
+        }
+    }
+
+    private static HosterDiscoveryError? GetHosterError(JsonElement root)
+    {
+        var code = HosterDiscovery.GetInt64(root, "error_code");
+
+        if (code == null)
+        {
+            return HosterDiscovery.GetString(root, "error") == null ? null : HosterDiscoveryError.Unavailable;
+        }
+
+        return code switch
+        {
+            8 => HosterDiscoveryError.AuthenticationFailed,
+            9 or 14 or 15 or 22 => HosterDiscoveryError.AccessDenied,
+            5 or 34 => HosterDiscoveryError.RateLimited,
+            _ => HosterDiscoveryError.Unavailable
+        };
+    }
+
+    private static DebridClientHosters MapHosters(JsonElement status, JsonElement? traffic, JsonElement? domains)
+    {
+        if (status.ValueKind != JsonValueKind.Object)
+        {
+            throw HosterDiscovery.InvalidResponse();
+        }
+
+        var accountSpecific = traffic is { ValueKind: JsonValueKind.Object } || (traffic is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 0);
+        var limits = new Dictionary<String, JsonElement>(StringComparer.OrdinalIgnoreCase);
+
+        if (traffic is { ValueKind: JsonValueKind.Object } trafficObject)
+        {
+            foreach (var property in trafficObject.EnumerateObject())
+            {
+                limits.TryAdd(property.Name, property.Value);
+            }
+        }
+
+        var result = new DebridClientHosters
+        {
+            AccountSpecific = accountSpecific
+        };
+
+        var knownDomains = new HashSet<String>(StringComparer.Ordinal);
+
+        foreach (var property in status.EnumerateObject())
+        {
+            if (property.Value.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var domain = property.Name.Trim().ToLowerInvariant();
+
+            if (domain.Length == 0)
+            {
+                continue;
+            }
+
+            // Excluded hosters are remembered too: their domain must not come back as an unassigned one.
+            knownDomains.Add(domain);
+
+            var state = HosterDiscovery.GetString(property.Value, "status");
+
+            // competitors_status describes other services, never this one.
+            if (HosterDiscovery.GetBoolean(property.Value, "supported") != true || state == "unsupported")
+            {
+                continue;
+            }
+
+            var hoster = new DebridClientHoster
+            {
+                Name = HosterDiscovery.GetString(property.Value, "name") ?? domain,
+                Domains = [domain],
+                Operational = state switch
+                {
+                    "up" => true,
+                    "down" => false,
+                    _ => null
+                }
+            };
+
+            if (limits.TryGetValue(domain, out var limit))
+            {
+                MapLimit(hoster, limit);
+            }
+
+            result.Hosters.Add(hoster);
+        }
+
+        if (domains is { } allDomains)
+        {
+            result.UnassignedDomains = HosterDiscovery.NormalizeDomains(allDomains)
+                                                      .Where(m => !knownDomains.Contains(m))
+                                                      .ToList();
+        }
+
+        return result;
+    }
+
+    private static void MapLimit(DebridClientHoster hoster, JsonElement limit)
+    {
+        var left = HosterDiscovery.GetInt64(limit, "left");
+
+        hoster.QuotaReset = HosterDiscovery.GetString(limit, "reset");
+
+        if (left == null)
+        {
+            return;
+        }
+
+        if (HosterDiscovery.GetString(limit, "type") == "links")
+        {
+            hoster.LinksRemaining = left;
+        }
+        else
+        {
+            hoster.TrafficRemainingBytes = left;
+        }
+
+        hoster.QuotaSufficient = left > 0 || HosterDiscovery.GetInt64(limit, "extra") > 0;
+    }
 
     public async Task<IList<DebridClientTorrent>> GetDownloads()
     {

@@ -57,7 +57,7 @@ public class Torrents(
 
     private static DateTimeOffset? _rotationObservingSince;
 
-    private IDebridClient DebridClient
+    public IDebridClient DebridClient
     {
         get
         {

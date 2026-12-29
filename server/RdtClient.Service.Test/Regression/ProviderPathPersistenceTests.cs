@@ -97,7 +97,7 @@ public class ProviderPathPersistenceTests
         // Stop at the next external boundary so the test observes the service's refresh
         // decision without issuing an actual unrestricted-download request.
         client.SetupGet(item => item.Links).Throws(new InvalidOperationException("Reached unrestrict boundary"));
-        var adapter = new AllDebridDebridClient(Mock.Of<ILogger<AllDebridDebridClient>>(), factory.Object, filter.Object);
+        var adapter = new AllDebridDebridClient(Mock.Of<ILogger<AllDebridDebridClient>>(), factory.Object, filter.Object, null!);
         var downloads = new Mock<IDownloads>();
         downloads.Setup(item => item.GetById(download.DownloadId)).ReturnsAsync(download);
 
@@ -252,7 +252,7 @@ public class ProviderPathPersistenceTests
                                      })
                                      .ToList());
 
-        var adapter = new AllDebridDebridClient(Mock.Of<ILogger<AllDebridDebridClient>>(), factory.Object, filter.Object);
+        var adapter = new AllDebridDebridClient(Mock.Of<ILogger<AllDebridDebridClient>>(), factory.Object, filter.Object, null!);
         var infos = await adapter.GetDownloadInfos(torrent);
         Assert.Equal(2, infos!.Count);
         Assert.All(infos, info => Assert.Equal("video.mkv", info.FileName));

@@ -8,12 +8,147 @@ using RdtClient.Data.Models.DebridClient;
 using RdtClient.Data.Models.Internal;
 using RdtClient.Service.Helpers;
 using Download = RdtClient.Data.Models.Data.Download;
+using JsonElement = System.Text.Json.JsonElement;
+using JsonValueKind = System.Text.Json.JsonValueKind;
 using Torrent = DebridLinkFrNET.Models.Torrent;
 
 namespace RdtClient.Service.Services.DebridClients;
 
 public class DebridLinkClient(ILogger<DebridLinkClient> logger, IHttpClientFactory httpClientFactory, IDownloadableFileFilter fileFilter, ISettings settings) : IDebridClient
 {
+    private const String DownloaderUrl = "https://debrid-link.fr/api/v2/downloader/";
+
+    // A flood ban lasts about an hour.
+    private static readonly TimeSpan FloodBanDuration = TimeSpan.FromHours(1);
+
+    public Boolean SupportsDirectDownloads => true;
+    public Boolean SupportsHosterDiscovery => true;
+
+    public async Task<DebridClientHosters> GetHosters(String apiKey, String? apiHostname, CancellationToken cancellationToken)
+    {
+        var hostsCall = Get("hosts");
+        var limitsCall = HosterDiscovery.Optional(Get("limits/all"));
+
+        await HosterDiscovery.WhenAll(hostsCall, limitsCall);
+
+        return MapHosters(await hostsCall, await limitsCall);
+
+        Task<JsonElement> Get(String path)
+        {
+            return HosterDiscovery.GetJson(httpClientFactory, apiKey, DownloaderUrl + path, GetHosterError, cancellationToken, FloodBanDuration);
+        }
+    }
+
+    private static HosterDiscoveryError? GetHosterError(JsonElement root)
+    {
+        if (HosterDiscovery.GetBoolean(root, "success") != false)
+        {
+            return null;
+        }
+
+        return HosterDiscovery.GetString(root, "error") switch
+        {
+            "badToken" => HosterDiscoveryError.AuthenticationFailed,
+            "access_denied" or "unverifiedEmail" => HosterDiscoveryError.AccessDenied,
+            "floodDetected" => HosterDiscoveryError.RateLimited,
+            _ => HosterDiscoveryError.Unavailable
+        };
+    }
+
+    private static DebridClientHosters MapHosters(JsonElement hosts, JsonElement? limitsResponse)
+    {
+        if (HosterDiscovery.GetProperty(hosts, "value") is not { ValueKind: JsonValueKind.Array } values)
+        {
+            throw HosterDiscovery.InvalidResponse();
+        }
+
+        JsonElement? limits = null;
+
+        if (limitsResponse is { } response && HosterDiscovery.GetProperty(response, "value") is { ValueKind: JsonValueKind.Object } value)
+        {
+            limits = value;
+        }
+
+        var hosterLimits = new Dictionary<String, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        var accountExhausted = false;
+
+        if (limits is { } accountLimits)
+        {
+            if (HosterDiscovery.GetProperty(accountLimits, "usagePercent") is { } usage)
+            {
+                var maximum = HosterDiscovery.GetInt64(usage, "value");
+                accountExhausted = maximum > 0 && HosterDiscovery.GetInt64(usage, "current") >= maximum;
+            }
+
+            if (HosterDiscovery.GetProperty(accountLimits, "hosters") is { ValueKind: JsonValueKind.Array } entries)
+            {
+                foreach (var entry in entries.EnumerateArray())
+                {
+                    if (HosterDiscovery.GetString(entry, "name") is { } name)
+                    {
+                        hosterLimits.TryAdd(name, entry);
+                    }
+                }
+            }
+        }
+
+        var result = new DebridClientHosters
+        {
+            AccountSpecific = limits != null
+        };
+
+        foreach (var host in values.EnumerateArray())
+        {
+            if (HosterDiscovery.GetString(host, "name") is not { } name)
+            {
+                continue;
+            }
+
+            var status = HosterDiscovery.GetInt64(host, "status");
+
+            var hoster = new DebridClientHoster
+            {
+                Name = name,
+                Type = HosterDiscovery.GetString(host, "type"),
+                Domains = HosterDiscovery.GetDomains(host, "domains"),
+                Operational = status == null ? null : status >= 1
+            };
+
+            if (hosterLimits.TryGetValue(name, out var limit))
+            {
+                hoster.LinksRemaining = GetRemaining(limit, "dayCount");
+                hoster.TrafficRemainingBytes = GetRemaining(limit, "daySize");
+            }
+
+            if (accountExhausted || hoster.LinksRemaining == 0 || hoster.TrafficRemainingBytes == 0)
+            {
+                hoster.QuotaSufficient = false;
+            }
+            else if (hoster.LinksRemaining != null || hoster.TrafficRemainingBytes != null)
+            {
+                hoster.QuotaSufficient = true;
+            }
+
+            result.Hosters.Add(hoster);
+        }
+
+        return result;
+    }
+
+    private static Int64? GetRemaining(JsonElement limit, String name)
+    {
+        if (HosterDiscovery.GetProperty(limit, name) is not { } figures)
+        {
+            return null;
+        }
+
+        var current = HosterDiscovery.GetInt64(figures, "current");
+        var value = HosterDiscovery.GetInt64(figures, "value");
+
+        // What a limit of 0 or less means is not documented.
+        return current == null || value == null || value <= 0 ? null : Math.Max(0, value.Value - current.Value);
+    }
+
     public async Task<IList<DebridClientTorrent>> GetDownloads()
     {
         var page = 0;

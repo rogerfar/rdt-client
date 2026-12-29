@@ -336,6 +336,111 @@ The other hosts are kept as fallbacks:
 
 Multi-part RAR archives are extracted once every part is downloaded, then the parts are deleted.
 
+##### Discovering supported hosters
+
+An application that works with file-host links, such as an indexer bridge, can ask RdtClient which hosters the configured debrid provider supports. It does not need the provider API key, and RdtClient never returns it.
+
+```
+GET /Api/Capabilities/DirectDownloads
+```
+
+Authenticate with the same session cookie as above; without one the request is refused with `403`, unless authentication is disabled. The request takes no parameters and only reads. It answers `200` also when the provider cannot be asked: check `status`.
+
+Example with TorBox, shortened to two hosters:
+
+```json
+{
+  "provider": "TorBox",
+  "directDownloadsSupported": true,
+  "hosterDiscoverySupported": true,
+  "accountSpecific": true,
+  "status": "available",
+  "reason": null,
+  "lastUpdatedUtc": "2026-12-29T10:00:00+00:00",
+  "expiresAtUtc": "2026-12-29T10:05:00+00:00",
+  "retryAtUtc": null,
+  "stale": false,
+  "hosters": [
+    {
+      "name": "Rapidgator",
+      "type": "hoster",
+      "domains": ["rapidgator.net", "rg.to"],
+      "status": "unavailable",
+      "operational": false,
+      "accountAccessible": null,
+      "quotaSufficient": true,
+      "note": null,
+      "limits": {
+        "linksRemaining": 5,
+        "trafficRemainingBytes": 536870912000,
+        "maxFileSizeBytes": 107374182400,
+        "simultaneousDownloadsRemaining": null,
+        "reset": null
+      }
+    },
+    {
+      "name": "1Fichier",
+      "type": "hoster",
+      "domains": ["1fichier.com"],
+      "status": "available",
+      "operational": true,
+      "accountAccessible": null,
+      "quotaSufficient": true,
+      "note": null,
+      "limits": {
+        "linksRemaining": 50,
+        "trafficRemainingBytes": 10737418240000,
+        "maxFileSizeBytes": 214748364800,
+        "simultaneousDownloadsRemaining": null,
+        "reset": null
+      }
+    }
+  ],
+  "unassignedDomains": []
+}
+```
+
+`status` of the response:
+
+| Status | Meaning |
+| --- | --- |
+| `available` | The hoster list was read. With `stale` set to `true` it has expired and is being refreshed. |
+| `unsupported` | RdtClient cannot download file-host links with this provider. |
+| `discovery_unsupported` | Direct downloads work, but the hosters cannot be listed. No current provider reports this. |
+| `not_configured` | No provider API key is set. |
+| `authentication_failed` | The provider rejected the API key. |
+| `access_denied` | The provider refused access, for example because of the account or its plan. |
+| `rate_limited` | The provider rate limit was reached. |
+| `provider_unavailable` | The provider could not be reached, or its answer could not be understood. |
+
+`reason` is a short explanation, `null` when the data is fresh. After a failure `retryAtUtc` is the earliest time the provider is asked again. `hosters` may still hold the last known list, except after `authentication_failed` and `access_denied`.
+
+`status` of a hoster, the first rule that applies:
+
+| Status | Meaning |
+| --- | --- |
+| `unavailable` | The provider reports the hoster as down. |
+| `quota_exceeded` | A quota of the account for this hoster is used up. |
+| `available` | The provider reports the hoster as working. |
+| `unknown` | The provider does not say whether the hoster works. |
+
+There is no `unsupported` hoster status: hosters the provider does not support are not listed. `available` describes the hoster, it never proves that a given file exists or can be downloaded.
+
+A value of `null` means the provider does not tell. Do not read it as `true`, `false`, `0` or unlimited; a limit the provider reports as unlimited is also `null`. `linksRemaining` and `trafficRemainingBytes` apply to the period in `reset` (`daily`, `weekly` or `monthly`) when the provider reports one. `unassignedDomains` lists domains the provider supports without saying which hoster they belong to (Real-Debrid). `accountSpecific` is `true` when the information reflects your account and not only the public list of the provider.
+
+The list is cached for 5 minutes. After that it is still served, with `stale` set, for up to 1 hour after it was read while a new one is fetched. A failed request is retried after 60 seconds at the earliest, or later when the provider asks for it, with a maximum of 1 hour. Changing the provider, the API key or the API hostname discards the cache. The list is refreshed in the background only while the endpoint is being used.
+
+| Provider | Direct downloads | Hoster list | Operational status | Quotas |
+| --- | --- | --- | --- | --- |
+| Real-Debrid | Yes | Yes | Yes | For limited hosters |
+| AllDebrid | Yes | Yes | For some hosters | Yes |
+| Debrid-Link | Yes | Yes | Yes | Yes |
+| TorBox | Yes | Yes | Yes | Yes |
+| Premiumize | No | No | No | No |
+| HIGHWAY | No | No | No | No |
+
+The table describes what RdtClient implements, not everything the services themselves offer.
+
 ### Running within a folder
 
 By default the application runs in the root of your hosted address (i.e. https://rdt.myserver.com/), but if you want to run it as a relative folder (i.e. https://myserver.com/rdt) you will have to change the `BasePath` setting in the `appsettings.json` file. You can set the `BASE_PATH` environment variable for docker enviroments.

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Added `GET /Api/Capabilities/DirectDownloads`, an authenticated read-only API that tells third-party applications which file hosters the configured debrid provider supports, with their domains, status and quotas, so they no longer need the provider API key themselves. Available for Real-Debrid, AllDebrid, TorBox and Debrid-Link.
+
 ## [2.0.150] - 2026-12-28
 ### Added
 - Direct downloads from file hosts through Debrid-Link, using the existing provider API key. Submit individual file links; folder links are not supported.

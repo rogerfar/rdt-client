@@ -35,6 +35,27 @@ public interface IDebridClient
         return (await Unrestrict(torrent, link), null);
     }
 
+    /// <summary>
+    ///     Whether rdt-client can download file hoster links through this provider.
+    /// </summary>
+    Boolean SupportsDirectDownloads => false;
+
+    /// <summary>
+    ///     Whether <see cref="GetHosters" /> is implemented.
+    /// </summary>
+    Boolean SupportsHosterDiscovery => false;
+
+    /// <summary>
+    ///     The file hosters the provider supports for the account of <paramref name="apiKey" />.
+    /// </summary>
+    /// <remarks>
+    ///     The key and hostname are arguments rather than read from the settings, which can change during a call.
+    /// </remarks>
+    Task<DebridClientHosters> GetHosters(String apiKey, String? apiHostname, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException();
+    }
+
     Task<Torrent> UpdateData(Torrent torrent, DebridClientTorrent? torrentClientTorrent);
     Task<IList<DownloadInfo>?> GetDownloadInfos(Torrent torrent);
 

@@ -3,6 +3,7 @@ using System.Net;
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Polly;
 using Polly.Timeout;
 using RateLimitHeaders.Polly;
@@ -54,11 +55,14 @@ public static class DiConfig
         services.AddSingleton<ITrackerListGrabber, TrackerListGrabber>();
         services.AddSingleton<IEnricher, Enricher>();
         services.AddSingleton<IPremiumizeProgressTracker, PremiumizeProgressTracker>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IDirectDownloadCapabilityCache, DirectDownloadCapabilityCache>();
 
         services.AddScoped<IAuthorizationHandler, AuthSettingHandler>();
         services.AddScoped<IAuthorizationHandler, SabnzbdHandler>();
 
         services.AddHostedService<DiskSpaceMonitor>();
+        services.AddHostedService<HosterCapabilityUpdater>();
         services.AddHostedService<ProviderUpdater>();
         services.AddHostedService<Startup>();
         services.AddHostedService<TaskRunner>();
