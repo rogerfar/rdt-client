@@ -152,9 +152,9 @@ public class DbSettingsDownloadClient
     [Description("Split the downloaded file in this amount of chunks.")]
     public Int32 ChunkCount { get; set; } = 0;
 
-    [DisplayName("Buffer Size")]
-    [Description("Buffersize in bytes for the internal downloader, used to read data and write it to disk.")]
-    public Int32 BufferSize { get; set; } = 4 * 1024 * 1024;
+    [DisplayName("Buffer Size (only used for the Bezzad Downloader)")]
+    [Description("Size in bytes of the blocks used to read data and write it to disk. The maximum is 65536 (64 KB), higher values and 0 use the maximum.")]
+    public Int32 BufferSize { get; set; } = 64 * 1024;
 
     [DisplayName("Connection Timeout (only used for the Bezzad Downloader)")]
     [Description("Timeout in milliseconds before the downloader times out.")]
