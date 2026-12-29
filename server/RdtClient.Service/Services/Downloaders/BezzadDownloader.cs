@@ -11,6 +11,10 @@ public class BezzadDownloader : IDownloader
 {
     private const Int32 BindRetryDelayMilliseconds = 1000;
 
+    // Reads from the network rarely fill more than this, and each queued read holds a whole block in
+    // memory, so bigger blocks cost memory without making downloads faster.
+    private const Int32 MaxBufferBlockSize = 64 * 1024;
+
     // Downloads that are currently transferring (started, not paused, not finished). Used to split
     // the speed limit between them when DownloadClient:MaxSpeedShared is enabled.
     private static readonly ConcurrentDictionary<BezzadDownloader, Byte> ActiveDownloaders = new();
@@ -136,6 +140,17 @@ public class BezzadDownloader : IDownloader
         }
 
         return Math.Max(1, total / activeCount);
+    }
+
+    /// <summary>The size in bytes of the blocks currently used to read and write this download.</summary>
+    public Int32 CurrentBufferBlockSize => _downloadConfiguration.BufferBlockSize;
+
+    /// <summary>
+    ///     Block size in bytes for the buffer size setting, limited to 64 KB. 0 or less uses the maximum.
+    /// </summary>
+    public static Int32 CalculateBufferBlockSize(Int32 bufferSize)
+    {
+        return bufferSize <= 0 ? MaxBufferBlockSize : Math.Min(bufferSize, MaxBufferBlockSize);
     }
 
     public event EventHandler<DownloadCompleteEventArgs>? DownloadComplete;
@@ -432,6 +447,9 @@ public class BezzadDownloader : IDownloader
         _downloadConfiguration.ParallelDownload = settingParallelCount > 1;
         _downloadConfiguration.ParallelCount = settingParallelCount;
         _downloadConfiguration.BlockTimeout = settingDownloadTimeout;
+
+        // Without this the Downloader library uses blocks of 1 KB, which limits the speed of fast downloads.
+        _downloadConfiguration.BufferBlockSize = CalculateBufferBlockSize(Settings.Get.DownloadClient.BufferSize);
 
         // Bind-to-IP connect retries can run indefinitely; HttpClientTimeout must not cut them off.
         _downloadConfiguration.HttpClientTimeout = Settings.Get.DownloadClient.BindToSpecificIp ? Int32.MaxValue : settingDownloadTimeout;
