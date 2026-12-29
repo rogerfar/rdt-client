@@ -15,11 +15,17 @@ namespace RdtClient.Service.Services.DebridClients;
 public interface IAllDebridNetClientFactory
 {
     public IAllDebridNETClient GetClient();
+    public IAllDebridNETClient GetClient(TimeSpan timeout);
 }
 
 public class AllDebridNetClientFactory(ILogger<AllDebridNetClientFactory> logger, IHttpClientFactory httpClientFactory, ISettings settings) : IAllDebridNetClientFactory
 {
     public IAllDebridNETClient GetClient()
+    {
+        return GetClient(TimeSpan.FromSeconds(10));
+    }
+
+    public IAllDebridNETClient GetClient(TimeSpan timeout)
     {
         try
         {
@@ -31,7 +37,7 @@ public class AllDebridNetClientFactory(ILogger<AllDebridNetClientFactory> logger
             }
 
             var httpClient = httpClientFactory.CreateClient();
-            httpClient.Timeout = TimeSpan.FromSeconds(10);
+            httpClient.Timeout = timeout;
 
             var allDebridNetClient = new AllDebridNETClient("RealDebridClient", apiKey, httpClient);
 
@@ -54,6 +60,11 @@ public class AllDebridNetClientFactory(ILogger<AllDebridNetClientFactory> logger
 
 public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDebridNetClientFactory allDebridNetClientFactory, IDownloadableFileFilter fileFilter) : IDebridClient
 {
+    internal static readonly LinkPatternCache RedirectorPatterns = new();
+
+    // Protectors AllDebrid marks as "heavy" take much longer to answer than its other endpoints.
+    private static readonly TimeSpan RedirectorTimeout = TimeSpan.FromSeconds(60);
+
     private static readonly Int64 SessionId = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     private static List<DebridClientTorrent> _cache = [];
     private static Int64 _sessionCounter;
@@ -187,6 +198,43 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
         return (result.Link, result.Filename);
     }
 
+    public async Task<IList<DirectDownloadPart>?> ResolveLink(String link)
+    {
+        if (await RedirectorPatterns.IsMatch(link, GetRedirectorPatterns, logger) != true)
+        {
+            return null;
+        }
+
+        var client = allDebridNetClientFactory.GetClient(RedirectorTimeout);
+
+        List<String>? result;
+
+        try
+        {
+            result = await client.Links.RedirectorAsync(link);
+        }
+        catch (AllDebridException ex) when (ex.ErrorCode == "REDIRECTOR_NOT_SUPPORTED")
+        {
+            // Unlocking the link then reports the real error.
+            return null;
+        }
+
+        var links = (result ?? []).Where(m => !String.IsNullOrWhiteSpace(m)).Distinct().ToList();
+
+        // Expanding a link into itself would resolve it again on every tick.
+        if (links.Contains(link))
+        {
+            return null;
+        }
+
+        if (links.Count == 0)
+        {
+            throw new("AllDebrid found no links behind the protected link");
+        }
+
+        return await GroupByFileName(client, links);
+    }
+
     public async Task<Torrent> UpdateData(Torrent torrent, DebridClientTorrent? torrentClientTorrent)
     {
         try
@@ -311,6 +359,47 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
             Speed = torrent.DownloadSpeed,
             Seeders = torrent.Seeders
         };
+    }
+
+    private async Task<IEnumerable<String>> GetRedirectorPatterns()
+    {
+        var hosts = await allDebridNetClientFactory.GetClient().Hosts.GetHostsAsync();
+
+        return (hosts.Redirectors?.Values.ToList() ?? []).SelectMany(m => m.Regexps is { Count: > 0 } ? m.Regexps : m.Regexp ?? []);
+    }
+
+    /// <summary>
+    ///     A protector page may list the same file on several hosts, and downloading each would write that file more than
+    ///     once: links with the same file name become one part, the others its mirrors.
+    /// </summary>
+    private async Task<IList<DirectDownloadPart>> GroupByFileName(IAllDebridNETClient client, List<String> links)
+    {
+        var fileNames = new Dictionary<String, String>();
+
+        if (links.Count > 1)
+        {
+            try
+            {
+                foreach (var info in await client.Links.InformationsAsync(links))
+                {
+                    if (info.Error == null && info.Link != null && !String.IsNullOrWhiteSpace(info.Filename))
+                    {
+                        fileNames[info.Link] = info.Filename.ToUpperInvariant();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // Not the message: it can quote the response, and so the links.
+                logger.LogWarning("Could not get the file names of the protected links, keeping them all: {Error}",
+                                  (ex as AllDebridException)?.ErrorCode ?? ex.GetType().Name);
+            }
+        }
+
+        // A file name never contains "/", so it cannot collide with a link used as its own key.
+        return links.GroupBy(m => fileNames.GetValueOrDefault(m) ?? m)
+                    .Select(g => new DirectDownloadPart(g.First(), g.Skip(1).ToList()))
+                    .ToList();
     }
 
     private async Task<DebridClientTorrent> GetInfo(String torrentId)

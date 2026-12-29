@@ -102,6 +102,80 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
         }
     }
 
+    /// <summary>
+    ///     Replaces a download whose link turned out to hold several files (protected or folder link) by one download per
+    ///     link, in a single save. Links another download of the item already has, as its link or a mirror, are skipped; if
+    ///     none are left, the download is removed.
+    /// </summary>
+    public async Task ExpandLink(Guid downloadId, IList<DownloadInfo> links)
+    {
+        var download = await dataContext.Downloads.FirstOrDefaultAsync(m => m.DownloadId == downloadId);
+
+        if (download == null)
+        {
+            return;
+        }
+
+        var others = await dataContext.Downloads
+                                      .Where(m => m.TorrentId == download.TorrentId && m.DownloadId != downloadId)
+                                      .Select(m => new
+                                      {
+                                          m.Path,
+                                          m.Mirrors
+                                      })
+                                      .ToListAsync();
+
+        var taken = others.SelectMany(m => SplitMirrors(m.Mirrors).Prepend(m.Path)).ToHashSet(StringComparer.Ordinal);
+        var added = new List<(String Path, String? Mirrors, DownloadInfo Info)>();
+
+        foreach (var link in links)
+        {
+            if (String.IsNullOrWhiteSpace(link.RestrictedLink) || !taken.Add(link.RestrictedLink))
+            {
+                continue;
+            }
+
+            var mirrors = SplitMirrors(link.Mirrors).Where(taken.Add).ToList();
+
+            added.Add((link.RestrictedLink, mirrors.Count > 0 ? String.Join('\n', mirrors) : null, link));
+        }
+
+        if (added.Count == 0)
+        {
+            // Never leave the item without downloads.
+            if (others.Count > 0)
+            {
+                dataContext.Downloads.Remove(download);
+                await dataContext.SaveChangesAsync();
+            }
+
+            return;
+        }
+
+        download.Path = added[0].Path;
+        download.Mirrors = added[0].Mirrors;
+        download.FileName = null;
+        download.RemoteId = null;
+        download.RetryCount = 0;
+        download.LastError = null;
+
+        await dataContext.Downloads.AddRangeAsync(added.Skip(1)
+                                                       .Select(m => new Download
+                                                       {
+                                                           DownloadId = Guid.NewGuid(),
+                                                           TorrentId = download.TorrentId,
+                                                           FileName = m.Info.FileName,
+                                                           ProviderPath = m.Info.ProviderPath,
+                                                           Path = m.Path,
+                                                           Mirrors = m.Mirrors,
+                                                           Added = DateTimeOffset.UtcNow,
+                                                           DownloadQueued = DateTimeOffset.UtcNow,
+                                                           RetryCount = 0
+                                                       }));
+
+        await dataContext.SaveChangesAsync();
+    }
+
     public async Task QueueWebDownloadCheck(Guid downloadId, Int32 webDownloadId, DateTimeOffset checkAt)
     {
         var download = await dataContext.Downloads.FirstOrDefaultAsync(m => m.DownloadId == downloadId);
@@ -379,7 +453,7 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
                                           .FirstOrDefaultAsync(m => m.DownloadId == downloadId)
                          ?? throw new($"Cannot find download with ID {downloadId}");
 
-        var mirrors = (dbDownload.Mirrors ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var mirrors = SplitMirrors(dbDownload.Mirrors);
 
         if (mirrors.Length == 0)
         {
@@ -397,6 +471,11 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
         await Reset(downloadId);
 
         return mirrors[0];
+    }
+
+    private static String[] SplitMirrors(String? mirrors)
+    {
+        return (mirrors ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     private static Boolean IsDuplicateDownloadViolation(DbUpdateException exception)

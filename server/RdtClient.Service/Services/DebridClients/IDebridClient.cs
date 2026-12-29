@@ -1,5 +1,6 @@
 ﻿using RdtClient.Data.Models.Data;
 using RdtClient.Data.Models.DebridClient;
+using RdtClient.Service.Helpers;
 
 namespace RdtClient.Service.Services.DebridClients;
 
@@ -33,6 +34,15 @@ public interface IDebridClient
     async Task<(String Link, String? FileName)> UnrestrictWithFileName(Torrent torrent, String link)
     {
         return (await Unrestrict(torrent, link), null);
+    }
+
+    /// <summary>
+    ///     The hoster links behind a link protector or folder link that the provider publishes as supported. Null means the
+    ///     link is not one of those: unlock it as it is.
+    /// </summary>
+    Task<IList<DirectDownloadPart>?> ResolveLink(String link)
+    {
+        return Task.FromResult<IList<DirectDownloadPart>?>(null);
     }
 
     Task<Torrent> UpdateData(Torrent torrent, DebridClientTorrent? torrentClientTorrent);

@@ -15,6 +15,9 @@ namespace RdtClient.Service.Services.DebridClients;
 public class RealDebridDebridClient(ILogger<RealDebridDebridClient> logger, IHttpClientFactory httpClientFactory, IDownloadableFileFilter fileFilter, ISettings settings)
     : IDebridClient
 {
+    internal static readonly LinkPatternCache FilePatterns = new();
+    internal static readonly LinkPatternCache FolderPatterns = new();
+
     private TimeSpan? _offset;
 
     public async Task<IList<DebridClientTorrent>> GetDownloads()
@@ -148,6 +151,39 @@ public class RealDebridDebridClient(ILogger<RealDebridDebridClient> logger, IHtt
         }
 
         return result.Download;
+    }
+
+    public async Task<IList<DirectDownloadPart>?> ResolveLink(String link)
+    {
+        if (await FolderPatterns.IsMatch(link, GetFolderPatterns, logger) != true)
+        {
+            return null;
+        }
+
+        // Some links are published as both files and folders (soundcloud, mega, ...): those are unlocked as before, and so is
+        // everything while the file list is unknown.
+        if (await FilePatterns.IsMatch(link, GetFilePatterns, logger) != false)
+        {
+            return null;
+        }
+
+        var links = await GetClient().Unrestrict.FolderAsync(link) ?? [];
+
+        // Expanding a link into itself would resolve it again on every tick.
+        if (links.Contains(link))
+        {
+            return null;
+        }
+
+        // A folder can list the same files on several hosts: take one, keep the others as mirrors.
+        var parts = DirectDownloadHelper.PlanParts(String.Join('\n', links), settings.Current.General.DdlHostPreference);
+
+        if (parts.Count == 0)
+        {
+            throw new("Real-Debrid found no links behind the folder link");
+        }
+
+        return parts;
     }
 
     public async Task<Data.Models.Data.Torrent> UpdateData(Data.Models.Data.Torrent torrent, DebridClientTorrent? torrentClientTorrent)
@@ -309,6 +345,22 @@ public class RealDebridDebridClient(ILogger<RealDebridDebridClient> logger, IHtt
         var uri = new Uri(download.Link);
 
         return Task.FromResult(HttpUtility.UrlDecode(uri.Segments.Last()));
+    }
+
+    private async Task<IEnumerable<String>> GetFilePatterns()
+    {
+        return StripDelimiters(await GetClient().Hosts.GetRegexAsync());
+    }
+
+    private async Task<IEnumerable<String>> GetFolderPatterns()
+    {
+        return StripDelimiters(await GetClient().Hosts.GetRegexFolderAsync());
+    }
+
+    // Published PHP style, between "/" delimiters.
+    private static IEnumerable<String> StripDelimiters(IEnumerable<String> patterns)
+    {
+        return patterns.Select(m => m.Length > 1 && m.StartsWith('/') && m.EndsWith('/') ? m[1..^1] : m);
     }
 
     private RdNetClient GetClient()

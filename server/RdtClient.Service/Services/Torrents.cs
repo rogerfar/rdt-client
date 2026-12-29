@@ -997,6 +997,33 @@ public class Torrents(
             return (null, null);
         }
 
+        String? resolvedLink = null;
+
+        if (download.Torrent.Type == DownloadType.Ddl && await DebridClient.ResolveLink(download.Path) is { } parts)
+        {
+            if (parts is [{ Mirrors.Count: 0 } part])
+            {
+                // Not saved as the path: the provider's converted links may expire, so a retry resolves the original again.
+                resolvedLink = part.Link;
+            }
+            else
+            {
+                await downloads.ExpandLink(downloadId,
+                                           parts.Select(p => new DownloadInfo
+                                                {
+                                                    FileName = null,
+                                                    RestrictedLink = p.Link,
+                                                    Mirrors = p.Mirrors.Count > 0 ? String.Join('\n', p.Mirrors) : null
+                                                })
+                                                .ToList());
+
+                Log($"Protected or folder link resolved to {parts.Count} downloads", download.Torrent);
+
+                // The runner picks up the new downloads on its next tick.
+                return (null, null);
+            }
+        }
+
         if (download.RetryCount > 0 && download.Torrent.Type != DownloadType.Ddl)
         {
             var refreshedPath = await TryRefreshDownloadPath(download);
@@ -1008,7 +1035,7 @@ public class Torrents(
             }
         }
 
-        var (unrestrictedLink, fileName) = await DebridClient.UnrestrictWithFileName(download.Torrent!, download.Path);
+        var (unrestrictedLink, fileName) = await DebridClient.UnrestrictWithFileName(download.Torrent!, resolvedLink ?? download.Path);
 
         await downloads.UpdateUnrestrictedLink(downloadId, unrestrictedLink);
 

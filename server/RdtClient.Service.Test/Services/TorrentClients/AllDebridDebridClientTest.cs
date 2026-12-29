@@ -1,3 +1,6 @@
+using System.Net;
+using System.Text;
+using System.Web;
 using AllDebridNET;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -618,6 +621,285 @@ public class AllDebridDebridClientTest
         Assert.Equal(downloadPath!.Replace('\\', '/'), symlinkPath.Replace('\\', '/'));
     }
 
+    private const String ProtectedLink = "https://dl-protect.link/abcd1234?fn=VGVzdA&rl=a2";
+    private const String FirstLink = "https://redirect.alldebrid.com/r/first";
+    private const String SecondLink = "https://redirect.alldebrid.com/r/second";
+    private const String ThirdLink = "https://redirect.alldebrid.com/r/third";
+
+    private static Mocks ProtectorMocks(params String[] links)
+    {
+        AllDebridDebridClient.RedirectorPatterns.Reset();
+
+        var mocks = new Mocks();
+
+        mocks.AllDebridClientMock.Setup(c => c.Hosts.GetHostsAsync(It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new Hosts
+             {
+                 Redirectors = new()
+                 {
+                     ["dlprotect"] = new()
+                     {
+                         Regexps = [@"dl\-protect\.(best|info|net|link|cc)/([^/ <>""]+)"]
+                     }
+                 }
+             });
+
+        mocks.AllDebridClientMock.Setup(c => c.Links.RedirectorAsync(ProtectedLink, It.IsAny<CancellationToken>()))
+             .ReturnsAsync([.. links]);
+
+        mocks.AllDebridClientMock.Setup(c => c.Links.InformationsAsync(It.IsAny<List<String>>(), It.IsAny<String>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync([]);
+
+        return mocks;
+    }
+
+    private static AllDebridDebridClient Client(Mocks mocks)
+    {
+        return new(mocks.LoggerMock.Object, mocks.AllDebridClientFactoryMock.Object, mocks.FileFilterMock.Object);
+    }
+
+    [Fact]
+    public async Task ResolveLink_ProtectedLink_ReturnsTheLinksBehindIt()
+    {
+        var mocks = ProtectorMocks(FirstLink, "", FirstLink);
+
+        var parts = await Client(mocks).ResolveLink(ProtectedLink);
+
+        var part = Assert.Single(parts!);
+        Assert.Equal(FirstLink, part.Link);
+        Assert.Empty(part.Mirrors);
+        mocks.AllDebridClientFactoryMock.Verify(f => f.GetClient(TimeSpan.FromSeconds(60)), Times.Once);
+    }
+
+    [Fact]
+    public async Task ResolveLink_HosterLink_ReturnsNullWithoutCallingTheRedirector()
+    {
+        var mocks = ProtectorMocks(FirstLink);
+
+        Assert.Null(await Client(mocks).ResolveLink("https://rapidgator.net/file/abc/movie.mkv.html"));
+
+        mocks.AllDebridClientMock.Verify(c => c.Links.RedirectorAsync(It.IsAny<String>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ResolveLink_RedirectorNotSupported_ReturnsNull()
+    {
+        var mocks = ProtectorMocks();
+
+        mocks.AllDebridClientMock.Setup(c => c.Links.RedirectorAsync(ProtectedLink, It.IsAny<CancellationToken>()))
+             .ThrowsAsync(new AllDebridException("Not supported", "REDIRECTOR_NOT_SUPPORTED"));
+
+        Assert.Null(await Client(mocks).ResolveLink(ProtectedLink));
+    }
+
+    [Fact]
+    public async Task ResolveLink_RedirectorError_Throws()
+    {
+        var mocks = ProtectorMocks();
+
+        mocks.AllDebridClientMock.Setup(c => c.Links.RedirectorAsync(ProtectedLink, It.IsAny<CancellationToken>()))
+             .ThrowsAsync(new AllDebridException("Could not extract links", "REDIRECTOR_ERROR"));
+
+        var exception = await Assert.ThrowsAsync<AllDebridException>(() => Client(mocks).ResolveLink(ProtectedLink));
+
+        Assert.Equal("REDIRECTOR_ERROR", exception.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ResolveLink_NoLinks_Throws()
+    {
+        var mocks = ProtectorMocks();
+
+        var exception = await Assert.ThrowsAsync<Exception>(() => Client(mocks).ResolveLink(ProtectedLink));
+
+        Assert.Equal("AllDebrid found no links behind the protected link", exception.Message);
+    }
+
+    [Fact]
+    public async Task ResolveLink_SameFileOnSeveralHosts_GroupsThemAsMirrors()
+    {
+        var mocks = ProtectorMocks(FirstLink, SecondLink, ThirdLink);
+
+        mocks.AllDebridClientMock.Setup(c => c.Links.InformationsAsync(It.IsAny<List<String>>(), It.IsAny<String>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync([
+                 new() { Link = ThirdLink, Filename = "MOVIE.MKV" },
+                 new() { Link = FirstLink, Filename = "movie.mkv" },
+                 new() { Link = SecondLink, Filename = "other.mkv" }
+             ]);
+
+        var parts = await Client(mocks).ResolveLink(ProtectedLink);
+
+        Assert.Equal([FirstLink, SecondLink], parts!.Select(p => p.Link));
+        Assert.Equal([ThirdLink], parts![0].Mirrors);
+        Assert.Empty(parts[1].Mirrors);
+    }
+
+    [Fact]
+    public async Task ResolveLink_InfosFail_KeepsEveryLink()
+    {
+        var mocks = ProtectorMocks(FirstLink, SecondLink);
+
+        mocks.AllDebridClientMock.Setup(c => c.Links.InformationsAsync(It.IsAny<List<String>>(), It.IsAny<String>(), It.IsAny<CancellationToken>()))
+             .ThrowsAsync(new TimeoutException());
+
+        var parts = await Client(mocks).ResolveLink(ProtectedLink);
+
+        Assert.Equal([FirstLink, SecondLink], parts!.Select(p => p.Link));
+        Assert.All(parts!, p => Assert.Empty(p.Mirrors));
+    }
+
+    [Fact]
+    public async Task ResolveLink_RedirectorReturnsTheSubmittedLink_ReturnsNull()
+    {
+        var mocks = ProtectorMocks(FirstLink, ProtectedLink);
+
+        Assert.Null(await Client(mocks).ResolveLink(ProtectedLink));
+    }
+
+    [Fact]
+    public async Task UnrestrictLink_ProtectedLink_ThroughTheRealClient_RedirectsThenUnlocks()
+    {
+        const String redirected = "https://redirect.alldebrid.com/x-0-abc";
+
+        AllDebridDebridClient.RedirectorPatterns.Reset();
+
+        var requests = new List<(String Path, String? Link)>();
+
+        var handler = new FakeHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            requests.Add((path, HttpUtility.ParseQueryString(request.RequestUri.Query)["link"]));
+
+            return path switch
+            {
+                "/v4.1/hosts" => """
+                                 {"status":"success","data":{"hosts":{},"streams":{},"redirectors":{"dlprotect":{"name":"dlprotect","type":"redirector",
+                                 "domains":["dl-protect.link"],"regexps":["dl\\-protect\\.(best|info|net|link|cc)/([^/ <>\"]+)"]}}}}
+                                 """,
+                "/v4.1/link/redirector" => $$$"""{"status":"success","data":{"links":["{{{redirected}}}"]}}""",
+                "/v4.1/link/unlock" => """{"status":"success","data":{"link":"https://cdn.alldebrid.com/dl/token","filename":"movie.mkv","filesize":1}}""",
+                _ => throw new InvalidOperationException($"Unexpected request: {path}")
+            };
+        });
+
+        var httpClientFactory = new Mock<IHttpClientFactory>();
+        httpClientFactory.Setup(m => m.CreateClient(It.IsAny<String>())).Returns(() => new HttpClient(handler, false));
+
+        var settings = new TestSettings();
+        settings.Current.Provider.Provider = Provider.AllDebrid;
+        settings.Current.Provider.ApiKey = "test-api-key";
+
+        var factory = new AllDebridNetClientFactory(Mock.Of<ILogger<AllDebridNetClientFactory>>(), httpClientFactory.Object, settings);
+        var client = new AllDebridDebridClient(Mock.Of<ILogger<AllDebridDebridClient>>(), factory, Mock.Of<IDownloadableFileFilter>());
+
+        var download = new Download
+        {
+            DownloadId = Guid.NewGuid(),
+            Torrent = new()
+            {
+                Type = DownloadType.Ddl
+            },
+            Path = ProtectedLink
+        };
+
+        var downloads = new Mock<IDownloads>();
+        downloads.Setup(m => m.GetById(download.DownloadId)).ReturnsAsync(download);
+
+        var torrents = new Torrents(Mock.Of<ILogger<Torrents>>(), null!, downloads.Object, null!, null!, null!, client, null!, null!, null!,
+                                    null!, null!, settings, new TorrentRunnerState());
+
+        var result = await torrents.UnrestrictLink(download.DownloadId);
+
+        Assert.Equal([("/v4.1/hosts", null), ("/v4.1/link/redirector", ProtectedLink), ("/v4.1/link/unlock", redirected)], requests);
+        Assert.Equal("https://cdn.alldebrid.com/dl/token", result.Link);
+        Assert.Equal("movie.mkv", result.FileName);
+    }
+
+    private sealed class FakeHandler(Func<HttpRequestMessage, String> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(respond(request), Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    private static (Torrents Torrents, Mock<IDownloads> Downloads, Download Download) CreateTorrents(Mocks mocks, DownloadType type)
+    {
+        var settings = new TestSettings();
+        settings.Current.Provider.Provider = Provider.AllDebrid;
+
+        var download = new Download
+        {
+            DownloadId = Guid.NewGuid(),
+            Torrent = new()
+            {
+                Type = type
+            },
+            Path = ProtectedLink
+        };
+
+        var downloads = new Mock<IDownloads>();
+        downloads.Setup(m => m.GetById(download.DownloadId)).ReturnsAsync(download);
+
+        var torrents = new Torrents(Mock.Of<ILogger<Torrents>>(), null!, downloads.Object, null!, null!, null!, Client(mocks), null!, null!, null!,
+                                    null!, null!, settings, new TorrentRunnerState());
+
+        mocks.AllDebridClientMock.Setup(c => c.Links.DownloadLinkAsync(It.IsAny<String>(), It.IsAny<String>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new DownloadLink
+             {
+                 Link = "https://cdn.alldebrid.com/dl/movie.mkv",
+                 Filename = "movie.mkv"
+             });
+
+        return (torrents, downloads, download);
+    }
+
+    [Fact]
+    public async Task UnrestrictLink_ProtectedLinkWithOneFile_UnlocksTheResolvedLinkWithoutSavingIt()
+    {
+        var mocks = ProtectorMocks(FirstLink);
+        var (torrents, downloads, download) = CreateTorrents(mocks, DownloadType.Ddl);
+
+        var result = await torrents.UnrestrictLink(download.DownloadId);
+
+        Assert.Equal("https://cdn.alldebrid.com/dl/movie.mkv", result.Link);
+        mocks.AllDebridClientMock.Verify(c => c.Links.DownloadLinkAsync(FirstLink, It.IsAny<String>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(ProtectedLink, download.Path);
+        downloads.Verify(m => m.UpdatePath(It.IsAny<Guid>(), It.IsAny<String>()), Times.Never);
+        downloads.Verify(m => m.ExpandLink(It.IsAny<Guid>(), It.IsAny<IList<DownloadInfo>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UnrestrictLink_ProtectedLinkWithSeveralFiles_ExpandsAndUnlocksNothing()
+    {
+        var mocks = ProtectorMocks(FirstLink, SecondLink);
+        var (torrents, downloads, download) = CreateTorrents(mocks, DownloadType.Ddl);
+
+        var result = await torrents.UnrestrictLink(download.DownloadId);
+
+        Assert.Null(result.Link);
+        Assert.Null(result.FileName);
+        downloads.Verify(m => m.ExpandLink(download.DownloadId,
+                                           It.Is<IList<DownloadInfo>>(links => links.Select(l => l.RestrictedLink).SequenceEqual(new[] { FirstLink, SecondLink }))),
+                         Times.Once);
+        mocks.AllDebridClientMock.Verify(c => c.Links.DownloadLinkAsync(It.IsAny<String>(), It.IsAny<String>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UnrestrictLink_Torrent_IsNeverResolved()
+    {
+        var mocks = ProtectorMocks(FirstLink);
+        var (torrents, _, download) = CreateTorrents(mocks, DownloadType.Torrent);
+
+        await torrents.UnrestrictLink(download.DownloadId);
+
+        mocks.AllDebridClientMock.Verify(c => c.Hosts.GetHostsAsync(It.IsAny<CancellationToken>()), Times.Never);
+        mocks.AllDebridClientMock.Verify(c => c.Links.DownloadLinkAsync(ProtectedLink, It.IsAny<String>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private class Mocks
     {
         public readonly Mock<IAllDebridNetClientFactory> AllDebridClientFactoryMock;
@@ -632,6 +914,7 @@ public class AllDebridDebridClientTest
             AllDebridClientMock = new();
             AllDebridClientFactoryMock = new();
             AllDebridClientFactoryMock.Setup(f => f.GetClient()).Returns(AllDebridClientMock.Object);
+            AllDebridClientFactoryMock.Setup(f => f.GetClient(It.IsAny<TimeSpan>())).Returns(AllDebridClientMock.Object);
         }
     }
 }

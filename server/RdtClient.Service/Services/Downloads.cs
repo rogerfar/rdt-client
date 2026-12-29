@@ -26,6 +26,11 @@ public class Downloads(DownloadData downloadData) : IDownloads
         return await downloadData.TryAddForTorrent(torrentId, downloadInfo);
     }
 
+    public Task ExpandLink(Guid downloadId, IList<DownloadInfo> links)
+    {
+        return downloadData.ExpandLink(downloadId, links);
+    }
+
     public Task QueueWebDownloadCheck(Guid downloadId, Int32 webDownloadId, DateTimeOffset checkAt)
     {
         return downloadData.QueueWebDownloadCheck(downloadId, webDownloadId, checkAt);
