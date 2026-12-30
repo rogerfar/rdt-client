@@ -321,6 +321,14 @@ Links you already have do not need a post or an indexer: **Add → Direct links*
 
 When the `/ddl` page finds no item waiting for the post, it offers to download its links this way.
 
+##### Protected and folder links
+
+Link protectors (dl-protect, …) that AllDebrid lists as supported, and links that Real-Debrid lists as folders but not as files, are first converted to the hoster links behind them, then downloaded as usual. What is supported is read from the provider, so a link that is not on its list fails as before. Debrid-Link publishes no list of these.
+
+Several files behind one link become several downloads. The host preference below cannot see which host is behind a protected link, so paste the protected links of one host only.
+
+Without a name, such an item is first listed under the host of the link, then renamed after its first file once the debrid provider reports the file name.
+
 ##### Which links are downloaded
 
 Posts usually list the same release on several hosts, sometimes packaged differently (one file on one host, split `.partN.rar` archives on another). RdtClient downloads from a single host:

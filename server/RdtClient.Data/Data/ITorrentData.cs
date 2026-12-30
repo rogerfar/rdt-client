@@ -20,6 +20,7 @@ public interface ITorrentData
 
     Task UpdateRdData(Torrent torrent);
     Task UpdateRdId(Torrent torrent, String rdId);
+    Task UpdateRdName(Guid torrentId, String name);
     Task UpdateHash(Torrent torrent, String hash);
     Task Update(Torrent torrent);
     Task UpdateLocalPathPlan(Guid torrentId, String plan);

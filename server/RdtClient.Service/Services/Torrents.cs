@@ -457,6 +457,58 @@ public class Torrents(
         return fileName;
     }
 
+    /// <summary>
+    ///     Pasted links without a name are listed under the host name when no link names a file. Once the debrid service
+    ///     reports the file name, the item takes it, as long as no download has started in the old folder.
+    /// </summary>
+    public virtual async Task UseFileNameAsReleaseName(Torrent torrent, Download download)
+    {
+        if (torrent is not { Type: DownloadType.Ddl, IsFile: true } || download.FileName == null)
+        {
+            return;
+        }
+
+        // The stand-in name UseLinkFileName makes up when no source names the file.
+        if (download.FileName.EndsWith($"-{download.DownloadId:N}", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            var name = DirectDownloadHelper.ReleaseNameFromFile(download.FileName);
+            var current = await torrentData.GetById(torrent.TorrentId);
+
+            if (name == null || current?.RdName == null || current.RdName == name || current.Downloads.Any(m => m.DownloadStarted != null))
+            {
+                return;
+            }
+
+            var payloadContent = await GetPayloadContent(current);
+
+            if (payloadContent == null || !DirectDownloadHelper.IsHostName(current.RdName, Encoding.UTF8.GetString(Convert.FromBase64String(payloadContent))))
+            {
+                return;
+            }
+
+            await torrentData.UpdateRdName(torrent.TorrentId, name);
+
+            torrent.RdName = name;
+
+            if (download.Torrent != null)
+            {
+                download.Torrent.RdName = name;
+            }
+
+            Log($"Renamed direct download from {current.RdName} to {name}", download, torrent);
+        }
+        catch (Exception ex)
+        {
+            // The name is cosmetic, the download carries on under the old one.
+            logger.LogWarning(ex, "Could not rename the direct download after {fileName}: {Message}", download.FileName, ex.Message);
+        }
+    }
+
     public virtual async Task<Torrent> AddMagnetToDebridQueue(String magnetLink, Torrent torrent)
     {
         var enriched = await enricher.EnrichMagnetLink(magnetLink);
@@ -972,7 +1024,7 @@ public class Torrents(
         return mirror;
     }
 
-    public async Task<(String? Link, String? FileName)> UnrestrictLink(Guid downloadId)
+    public async Task<(String? Link, String? FileName, Int64? Size)> UnrestrictLink(Guid downloadId)
     {
         var download = await downloads.GetById(downloadId) ?? throw new($"Download with ID {downloadId} not found");
 
@@ -994,7 +1046,34 @@ public class Torrents(
 
             await downloads.QueueWebDownloadCheck(downloadId, webId, DateTimeOffset.UtcNow.AddSeconds(15));
 
-            return (null, null);
+            return (null, null, null);
+        }
+
+        String? resolvedLink = null;
+
+        if (download.Torrent.Type == DownloadType.Ddl && await DebridClient.ResolveLink(download.Path) is { } parts)
+        {
+            if (parts is [{ Mirrors.Count: 0 } part])
+            {
+                // Not saved as the path: the provider's converted links may expire, so a retry resolves the original again.
+                resolvedLink = part.Link;
+            }
+            else
+            {
+                await downloads.ExpandLink(downloadId,
+                                           parts.Select(p => new DownloadInfo
+                                                {
+                                                    FileName = null,
+                                                    RestrictedLink = p.Link,
+                                                    Mirrors = p.Mirrors.Count > 0 ? String.Join('\n', p.Mirrors) : null
+                                                })
+                                                .ToList());
+
+                Log($"Protected or folder link resolved to {parts.Count} downloads", download.Torrent);
+
+                // The runner picks up the new downloads on its next tick.
+                return (null, null, null);
+            }
         }
 
         if (download.RetryCount > 0 && download.Torrent.Type != DownloadType.Ddl)
@@ -1008,11 +1087,11 @@ public class Torrents(
             }
         }
 
-        var (unrestrictedLink, fileName) = await DebridClient.UnrestrictWithFileName(download.Torrent!, download.Path);
+        var (unrestrictedLink, fileName, size) = await DebridClient.UnrestrictWithFileName(download.Torrent!, resolvedLink ?? download.Path);
 
         await downloads.UpdateUnrestrictedLink(downloadId, unrestrictedLink);
 
-        return (unrestrictedLink, fileName);
+        return (unrestrictedLink, fileName, size);
     }
 
     private async Task<String?> TryRefreshDownloadPath(Download download)

@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+- Fixed direct downloads of link protector links (such as dl-protect) and folder links failing with AllDebrid and Real-Debrid. Links the provider lists as supported are now converted to the hoster links first.
+- Direct links added without a name are now renamed after the first file once its name is known, instead of keeping the name of the host.
+- Direct downloads now show their size as soon as the debrid service reports it, in the web interface and to SABnzbd clients.
+
 ## [2.0.150] - 2026-12-28
 ### Added
 - Direct downloads from file hosts through Debrid-Link, using the existing provider API key. Submit individual file links; folder links are not supported.

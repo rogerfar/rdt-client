@@ -22,14 +22,14 @@ public class Sabnzbd(ILogger<Sabnzbd> logger, Torrents torrents, AppSettings app
                                       var rdProgress = Math.Clamp(t.RdProgress ?? 0.0, 0.0, 100.0) / 100.0;
                                       Double progress;
 
-                                      // The runner only tracks running downloads; a finished one counts with its stored size,
-                                      // or progress would drop each time a part completes.
+                                      // The runner only tracks running downloads; the others count with their stored size, or
+                                      // progress would drop each time a part completes.
                                       var dlStats = t.Downloads.Select(m =>
                                                      {
                                                          var stats = torrents.GetDownloadStats(m.DownloadId);
 
-                                                         return stats.BytesTotal == 0 && m.DownloadFinished != null && m.Size > 0
-                                                             ? (stats.Speed, BytesTotal: m.Size.Value, BytesDone: m.Size.Value)
+                                                         return stats.BytesTotal == 0 && m.Size > 0
+                                                             ? (stats.Speed, BytesTotal: m.Size.Value, BytesDone: m.DownloadFinished != null ? m.Size.Value : stats.BytesDone)
                                                              : stats;
                                                      })
                                                      .ToList();

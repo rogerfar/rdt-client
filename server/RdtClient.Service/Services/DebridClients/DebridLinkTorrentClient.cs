@@ -108,12 +108,12 @@ public class DebridLinkClient(ILogger<DebridLinkClient> logger, IHttpClientFacto
         return (await UnrestrictWithFileName(torrent, link)).Link;
     }
 
-    public async Task<(String Link, String? FileName)> UnrestrictWithFileName(Data.Models.Data.Torrent torrent, String link)
+    public async Task<(String Link, String? FileName, Int64? Size)> UnrestrictWithFileName(Data.Models.Data.Torrent torrent, String link)
     {
         // Seedbox files are already unrestricted. Only hoster links need the downloader API.
         if (torrent.Type != DownloadType.Ddl)
         {
-            return (link, null);
+            return (link, null, null);
         }
 
         List<DebridLinkFrNET.Models.HostedFile> files;
@@ -158,7 +158,7 @@ public class DebridLinkClient(ILogger<DebridLinkClient> logger, IHttpClientFacto
             throw new("Debrid-Link returned an invalid download link");
         }
 
-        return (file.DownloadUrl!, String.IsNullOrWhiteSpace(file.Name) ? null : file.Name);
+        return (file.DownloadUrl!, String.IsNullOrWhiteSpace(file.Name) ? null : file.Name, file.Size > 0 ? file.Size : null);
     }
 
     public async Task<Data.Models.Data.Torrent> UpdateData(Data.Models.Data.Torrent torrent, DebridClientTorrent? torrentClientTorrent)

@@ -110,7 +110,7 @@ public static class TorrentDtoMapper
             RetryAttempts = DirectDownloadHelper.RetryAttempts(torrent.DownloadRetryAttempts, isDdl && DirectDownloadHelper.IsTemporaryError(download.LastError)),
             Host = isDdl && Uri.IsWellFormedUriString(download.Path, UriKind.Absolute) ? DirectDownloadHelper.HostOf(download.Path) : null,
 
-            // Live figures while the download or its unpacking runs, else the size kept when it finished.
+            // Live figures while the download or its unpacking runs, else the size known for the file.
             BytesTotal = bytesTotal > 0 ? bytesTotal : download.Size ?? 0,
             BytesDone = bytesDone,
             Speed = speed

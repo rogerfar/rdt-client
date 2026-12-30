@@ -68,6 +68,31 @@ public class SabnzbdDdlTest
     }
 
     [Fact]
+    public async Task GetQueue_CountsQueuedDdlWithAKnownSizeAsNotDownloaded()
+    {
+        const Int64 size = 100 * 1048576;
+
+        _torrentsMock.Setup(t => t.Get())
+                     .ReturnsAsync([
+                         new()
+                         {
+                             Hash = "ddl1",
+                             RdProgress = 100,
+                             RdSize = 2 * size,
+                             Type = DownloadType.Ddl,
+                             Downloads = [new() { Size = size, DownloadFinished = DateTimeOffset.UtcNow }, new() { DownloadId = Guid.NewGuid(), Size = size }]
+                         }
+                     ]);
+
+        var result = await new Sabnzbd(_loggerMock.Object, _torrentsMock.Object, _appSettings, Settings).GetQueue();
+
+        var slot = Assert.Single(result.Slots);
+        Assert.Equal("50", slot.Percentage);
+        Assert.Equal(200.ToString("0.00"), slot.Mb);
+        Assert.Equal(100.ToString("0.00"), slot.MbLeft);
+    }
+
+    [Fact]
     public async Task GetHistory_IncludesCompletedDdl()
     {
         _torrentsMock.Setup(t => t.Get())

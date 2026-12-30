@@ -9,6 +9,7 @@ public interface IDownloads
     Task<Download?> GetById(Guid downloadId);
     Task<Download?> Get(Guid torrentId, String path);
     Task<DownloadAddResult> TryAddForTorrent(Guid torrentId, DownloadInfo downloadInfo);
+    Task ExpandLink(Guid downloadId, IList<DownloadInfo> links);
     Task QueueWebDownloadCheck(Guid downloadId, Int32 webDownloadId, DateTimeOffset checkAt);
     Task ClearWebDownloadId(Guid downloadId, Int32 webDownloadId);
     Task UpdateUnrestrictedLink(Guid downloadId, String unrestrictedLink);

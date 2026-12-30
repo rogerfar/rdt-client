@@ -384,4 +384,18 @@ public class DirectDownloadHelperTest
     {
         Assert.Equal(expected, DirectDownloadHelper.ReleaseName(link));
     }
+
+    [Theory]
+    [InlineData("Movie.2026.1080p-GRP.part01.rar", "Movie.2026.1080p-GRP")]
+    [InlineData("Movie.2026.1080p-GRP.mkv.html", "Movie.2026.1080p-GRP")]
+    [InlineData("Movie.2026.1080p-GRP.mkv", "Movie.2026.1080p-GRP")]
+    [InlineData("README", "README")]
+    [InlineData(".mkv", null)]
+    [InlineData("..", null)]
+    [InlineData("....mkv", null)]
+    [InlineData(" .mkv", null)]
+    public void ReleaseNameFromFile_StripsSuffixesAndRefusesUnusableNames(String fileName, String? expected)
+    {
+        Assert.Equal(expected, DirectDownloadHelper.ReleaseNameFromFile(fileName));
+    }
 }
