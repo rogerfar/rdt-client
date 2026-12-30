@@ -368,6 +368,15 @@ It installs .NET 11 and Node 22, forwards ports `4200` and `6500`, and persists 
 1. When debugging, make sure to run `RdtClient.Web.dll` and not `IISExpress`.
 1. The result is found in `Publish`.
 
+### Updating GitHub Actions
+
+`.github/workflows/actions.lock` records the commit of every action the workflows use. After adding a workflow or changing a `uses:` line, run this in the root of the project and commit the lockfile with the change, or the workflow fails on the missing entry:
+
+```sh
+gh extension install github/gh-actions-lock
+gh actions-lock
+```
+
 ## Build docker container
 
 1. In the root of the project run `docker build --tag rdtclient .`

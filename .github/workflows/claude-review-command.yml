@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out the review scripts
-        uses: actions/checkout@v6
+        uses: actions/checkout@v6.1.0
         with:
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/claude-review
@@ -37,7 +37,7 @@ jobs:
 
       - name: Select files to review
         id: prepare
-        uses: actions/github-script@v8
+        uses: actions/github-script@v8.0.0
         env:
           FAIL_ACTION_IF_REVIEW_FAILED: 'true'
           FULL_REVIEW: 'true'
@@ -49,7 +49,7 @@ jobs:
 
       - name: Check out PR head
         if: steps.prepare.outputs.skip == 'false'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v6.1.0
         with:
           ref: ${{ steps.prepare.outputs.head_sha }}
           fetch-depth: 1
@@ -59,7 +59,7 @@ jobs:
         id: claude
         if: steps.prepare.outputs.skip == 'false'
         continue-on-error: true
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -74,7 +74,7 @@ jobs:
 
       - name: Post review summary
         if: steps.prepare.outputs.skip == 'false'
-        uses: actions/github-script@v8
+        uses: actions/github-script@v8.0.0
         env:
           HEAD_SHA: ${{ steps.prepare.outputs.head_sha }}
           PULL_NUMBER: ${{ steps.prepare.outputs.pull_number }}
