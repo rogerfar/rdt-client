@@ -186,7 +186,7 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
         return (await UnrestrictWithFileName(torrent, link)).Link;
     }
 
-    public async Task<(String Link, String? FileName)> UnrestrictWithFileName(Torrent torrent, String link)
+    public async Task<(String Link, String? FileName, Int64? Size)> UnrestrictWithFileName(Torrent torrent, String link)
     {
         var result = await allDebridNetClientFactory.GetClient().Links.DownloadLinkAsync(link);
 
@@ -195,7 +195,7 @@ public class AllDebridDebridClient(ILogger<AllDebridDebridClient> logger, IAllDe
             throw new("Invalid result link");
         }
 
-        return (result.Link, result.Filename);
+        return (result.Link, result.Filename, result.Filesize > 0 ? result.Filesize : null);
     }
 
     public async Task<IList<DirectDownloadPart>?> ResolveLink(String link)

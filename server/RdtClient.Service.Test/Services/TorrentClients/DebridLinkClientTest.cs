@@ -60,7 +60,7 @@ public class DebridLinkClientTest
         var torrents = new Torrents(new Mock<ILogger<Torrents>>().Object, new Mock<ITorrentData>().Object, downloads.Object,
                                     null!, null!, null!, null!, null!, null!, client, null!, null!, _settings, new TorrentRunnerState());
 
-        var (link, name) = await torrents.UnrestrictLink(download.DownloadId);
+        var (link, name, _) = await torrents.UnrestrictLink(download.DownloadId);
         var fileName = await torrents.UseLinkFileName(download.DownloadId, link!, HosterLink, name);
 
         Assert.Equal(DirectLink, link);
@@ -68,6 +68,17 @@ public class DebridLinkClientTest
         downloads.Verify(m => m.UpdateUnrestrictedLink(download.DownloadId, DirectLink), Times.Once);
         downloads.Verify(m => m.UpdateFileName(download.DownloadId, "test.zip"), Times.Once);
         Assert.Equal(1, handler.RequestCount);
+    }
+
+    [Theory]
+    [InlineData(",\"size\":1234", 1234L)]
+    [InlineData(",\"size\":0", null)]
+    [InlineData("", null)]
+    public async Task UnrestrictWithFileName_Ddl_ReturnsSizeWhenReported(String size, Int64? expected)
+    {
+        var client = CreateClient(new($$"""{"success":true,"value":{"downloadUrl":"https://cdn.example.test/download/456"{{size}} } }"""));
+
+        Assert.Equal(expected, (await client.UnrestrictWithFileName(new() { Type = DownloadType.Ddl }, HosterLink)).Size);
     }
 
     [Fact]
@@ -84,7 +95,7 @@ public class DebridLinkClientTest
     public async Task UnrestrictWithFileName_DdlWithoutName_ReturnsNullForExistingFilenameFallback()
     {
         var client = CreateClient(new("""{"success":true,"value":{"downloadUrl":"https://cdn.example.test/download/456"}}"""));
-        Assert.Equal((DirectLink, (String?)null), await client.UnrestrictWithFileName(new() { Type = DownloadType.Ddl }, HosterLink));
+        Assert.Equal((DirectLink, (String?)null, (Int64?)null), await client.UnrestrictWithFileName(new() { Type = DownloadType.Ddl }, HosterLink));
     }
 
     [Fact]
@@ -102,7 +113,7 @@ public class DebridLinkClientTest
         var client = CreateClient(handler);
         var torrent = new Torrent { Type = DownloadType.Torrent };
 
-        Assert.Equal((DirectLink, (String?)null), await client.UnrestrictWithFileName(torrent, DirectLink));
+        Assert.Equal((DirectLink, (String?)null, (Int64?)null), await client.UnrestrictWithFileName(torrent, DirectLink));
         Assert.Equal(DirectLink, await client.Unrestrict(torrent, DirectLink));
         Assert.Equal(0, handler.RequestCount);
     }

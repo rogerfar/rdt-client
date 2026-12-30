@@ -572,7 +572,7 @@ public class TorrentRunner(
 
                             Log($"Unrestricting links", download, torrent);
 
-                            var (downloadLink, providerFileName) = await torrents.UnrestrictLink(download.DownloadId);
+                            var (downloadLink, providerFileName, size) = await torrents.UnrestrictLink(download.DownloadId);
 
                             if (downloadLink == null)
                             {
@@ -580,6 +580,11 @@ public class TorrentRunner(
                             }
 
                             download.Link = downloadLink;
+
+                            if (torrent.Type == DownloadType.Ddl && size != null)
+                            {
+                                await SaveSize(torrent, download, size.Value);
+                            }
 
                             if (download.FileName == null)
                             {
@@ -1028,6 +1033,22 @@ public class TorrentRunner(
         }
 
         return TorBoxSlotRotation.GetSlotTime(torrent, now);
+    }
+
+    private async Task SaveSize(Torrent torrent, Download download, Int64 size)
+    {
+        try
+        {
+            await downloads.UpdateSize(download.DownloadId, size);
+
+            download.Size = size;
+            torrent.RdSize = torrent.Downloads.Sum(m => m.Size);
+        }
+        catch (Exception ex)
+        {
+            // The size is only informative, the download carries on without it.
+            logger.LogWarning(ex, "Could not save the size of the download: {Message}", ex.Message);
+        }
     }
 
     private void Log(String message, Download? download, Torrent? torrent)

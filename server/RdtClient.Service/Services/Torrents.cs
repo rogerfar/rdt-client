@@ -1024,7 +1024,7 @@ public class Torrents(
         return mirror;
     }
 
-    public async Task<(String? Link, String? FileName)> UnrestrictLink(Guid downloadId)
+    public async Task<(String? Link, String? FileName, Int64? Size)> UnrestrictLink(Guid downloadId)
     {
         var download = await downloads.GetById(downloadId) ?? throw new($"Download with ID {downloadId} not found");
 
@@ -1046,7 +1046,7 @@ public class Torrents(
 
             await downloads.QueueWebDownloadCheck(downloadId, webId, DateTimeOffset.UtcNow.AddSeconds(15));
 
-            return (null, null);
+            return (null, null, null);
         }
 
         String? resolvedLink = null;
@@ -1072,7 +1072,7 @@ public class Torrents(
                 Log($"Protected or folder link resolved to {parts.Count} downloads", download.Torrent);
 
                 // The runner picks up the new downloads on its next tick.
-                return (null, null);
+                return (null, null, null);
             }
         }
 
@@ -1087,11 +1087,11 @@ public class Torrents(
             }
         }
 
-        var (unrestrictedLink, fileName) = await DebridClient.UnrestrictWithFileName(download.Torrent!, resolvedLink ?? download.Path);
+        var (unrestrictedLink, fileName, size) = await DebridClient.UnrestrictWithFileName(download.Torrent!, resolvedLink ?? download.Path);
 
         await downloads.UpdateUnrestrictedLink(downloadId, unrestrictedLink);
 
-        return (unrestrictedLink, fileName);
+        return (unrestrictedLink, fileName, size);
     }
 
     private async Task<String?> TryRefreshDownloadPath(Download download)

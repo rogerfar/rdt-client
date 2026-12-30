@@ -28,7 +28,8 @@ public class Download
     public Int32 RetryCount { get; set; }
 
     /// <summary>
-    ///     The file size once the download finished; the live downloader only knows it while it runs.
+    ///     The file size: for direct downloads the one the debrid service reports when unlocking the link, if any, then the
+    ///     real one once the download finished. A set size does not mean the download is done.
     /// </summary>
     public Int64? Size { get; set; }
 

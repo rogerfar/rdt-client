@@ -244,18 +244,18 @@ public class TorBoxDebridClient(
         });
     }
 
-    public async Task<(String Link, String? FileName)?> GetWebDownloadLink(Int32 webId)
+    public async Task<(String Link, String? FileName, Int64? Size)?> GetWebDownloadLink(Int32 webId)
     {
         try
         {
-            return await HandleErrors<(String Link, String? FileName)?>(GetLink);
+            return await HandleErrors<(String Link, String? FileName, Int64? Size)?>(GetLink);
         }
         catch (TorBoxException ex) when (IsNotFound(ex))
         {
             throw new WebDownloadFailedException($"TorBox web download {webId} was not found.", ex);
         }
 
-        async Task<(String Link, String? FileName)?> GetLink()
+        async Task<(String Link, String? FileName, Int64? Size)?> GetLink()
         {
             var web = GetClient().WebDownloads;
             var item = await web.GetIdInfoAsync(webId, skipCache: true)
@@ -291,7 +291,9 @@ public class TorBoxDebridClient(
 
             var name = zip ? $"{item.Name}.zip" : String.IsNullOrWhiteSpace(file.ShortName) ? file.Name : file.ShortName;
 
-            return (result.Data, name);
+            var size = zip ? item.Size : file.Size;
+
+            return (result.Data, name, size > 0 ? size : null);
         }
     }
 

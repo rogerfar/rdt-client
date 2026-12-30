@@ -136,6 +136,58 @@ public sealed class DdlDataTest : IDisposable
     }
 
     [Fact]
+    public async Task UpdateSize_DirectDownload_TotalsTheKnownSizesAndFollowsCorrections()
+    {
+        var torrent = await AddTorrent(DownloadType.Ddl);
+        var data = new DownloadData(_dataContext);
+        await data.TryAddForTorrent(torrent.TorrentId, new() { FileName = null, RestrictedLink = "https://example.com/a", Mirrors = "https://mirror.example.com/a" });
+        await data.TryAddForTorrent(torrent.TorrentId, new() { FileName = null, RestrictedLink = "https://example.com/b" });
+        await data.TryAddForTorrent(torrent.TorrentId, new() { FileName = null, RestrictedLink = "https://example.com/c" });
+        var downloads = (await data.GetForTorrent(torrent.TorrentId)).OrderBy(m => m.Path, StringComparer.Ordinal).ToList();
+
+        await data.UpdateSize(downloads[0].DownloadId, 100);
+        Assert.Equal(100, (await Reload(torrent.TorrentId)).RdSize);
+
+        await data.UpdateSize(downloads[1].DownloadId, 200);
+        Assert.Equal(300, (await Reload(torrent.TorrentId)).RdSize);
+
+        await data.UpdateSize(downloads[1].DownloadId, 250);
+        Assert.Equal(350, (await Reload(torrent.TorrentId)).RdSize);
+
+        await data.Reset(downloads[0].DownloadId);
+        Assert.Equal(100, (await data.GetById(downloads[0].DownloadId))!.Size);
+
+        // Another source may be another packaging.
+        await data.SwitchToNextMirror(downloads[0].DownloadId);
+        Assert.Null((await data.GetById(downloads[0].DownloadId))!.Size);
+        Assert.Equal(250, (await Reload(torrent.TorrentId)).RdSize);
+
+        await data.ExpandLink(downloads[1].DownloadId, [new() { FileName = null, RestrictedLink = "https://example.com/d" }]);
+        Assert.Null((await data.GetById(downloads[1].DownloadId))!.Size);
+        Assert.Null((await Reload(torrent.TorrentId)).RdSize);
+
+        await data.UpdateSize(downloads[2].DownloadId, 300);
+        await data.DeleteForTorrent(torrent.TorrentId);
+        Assert.Null((await Reload(torrent.TorrentId)).RdSize);
+    }
+
+    [Fact]
+    public async Task UpdateSize_OtherDownloadTypes_LeaveTheProviderSize()
+    {
+        var torrent = await AddTorrent(DownloadType.Torrent);
+        torrent.RdSize = 5000;
+        await _dataContext.SaveChangesAsync();
+        var data = new DownloadData(_dataContext);
+        await data.TryAddForTorrent(torrent.TorrentId, new() { FileName = null, RestrictedLink = "https://example.com/a" });
+        var download = await _dataContext.Downloads.SingleAsync();
+
+        await data.UpdateSize(download.DownloadId, 100);
+        await data.DeleteForTorrent(torrent.TorrentId);
+
+        Assert.Equal(5000, (await Reload(torrent.TorrentId)).RdSize);
+    }
+
+    [Fact]
     public async Task ExpandLink_ReplacesTheRowAndAddsTheOtherLinks()
     {
         var torrent = await AddTorrent(DownloadType.Ddl);

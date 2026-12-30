@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Newtonsoft.Json;
+using RdtClient.Data.Enums;
 using RdtClient.Service.Services;
 using RdtClient.Service.Services.DebridClients;
 
@@ -93,12 +94,25 @@ public class RealDebridDebridClientTest
         Assert.Null(await CreateClient().ResolveLink(FolderLink));
     }
 
+    [Theory]
+    [InlineData(1234, 1234L)]
+    [InlineData(0, null)]
+    public async Task UnrestrictWithFileName_ReturnsSizeWhenReportedAndNoName(Int64 reported, Int64? expected)
+    {
+        _handler.FileSize = reported;
+
+        var result = await ((IDebridClient)CreateClient()).UnrestrictWithFileName(new() { Type = DownloadType.Ddl }, "https://rapidgator.net/file/1/movie.mkv.html");
+
+        Assert.Equal(("https://cdn.example.test/movie.mkv", (String?)null, expected), result);
+    }
+
     private sealed class FakeHandler : HttpMessageHandler
     {
         // Null answers with something that is not a list.
         public List<String>? FilePatterns { get; set; } = [@"/rapidgator\.net\/file\//"];
         public List<String> FolderLinks { get; set; } = [];
         public List<String> Paths { get; } = [];
+        public Int64 FileSize { get; set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -113,6 +127,7 @@ public class RealDebridDebridClientTest
                 {
                     @"/(http|https):\/\/(\w+\.)?safelinking\.net\/p\/[a-z0-9]+/"
                 }),
+                _ when path.EndsWith("unrestrict/link") => $$"""{"download":"https://cdn.example.test/movie.mkv","filename":"movie.mkv","filesize":{{FileSize}}}""",
                 _ when path.EndsWith("unrestrict/folder") => JsonConvert.SerializeObject(FolderLinks),
                 _ => throw new InvalidOperationException($"Unexpected request: {path}")
             };

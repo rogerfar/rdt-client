@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using RdtClient.Data.Enums;
 using RdtClient.Data.Models.Data;
 using Download = RdtClient.Data.Models.Data.Download;
 
@@ -147,6 +148,7 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
             {
                 dataContext.Downloads.Remove(download);
                 await dataContext.SaveChangesAsync();
+                await UpdateTotalSize(download.TorrentId);
             }
 
             return;
@@ -155,6 +157,7 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
         download.Path = added[0].Path;
         download.Mirrors = added[0].Mirrors;
         download.FileName = null;
+        download.Size = null;
         download.RemoteId = null;
         download.RetryCount = 0;
         download.LastError = null;
@@ -174,6 +177,7 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
                                                        }));
 
         await dataContext.SaveChangesAsync();
+        await UpdateTotalSize(download.TorrentId);
     }
 
     public async Task QueueWebDownloadCheck(Guid downloadId, Int32 webDownloadId, DateTimeOffset checkAt)
@@ -365,6 +369,7 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
         dbDownload.Size = size;
 
         await dataContext.SaveChangesAsync();
+        await UpdateTotalSize(dbDownload.TorrentId);
     }
 
     public async Task UpdateLastError(Guid downloadId, String? lastError)
@@ -421,6 +426,7 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
         dataContext.Downloads.RemoveRange(downloads);
 
         await dataContext.SaveChangesAsync();
+        await UpdateTotalSize(torrentId);
     }
 
     public async Task Reset(Guid downloadId, DateTimeOffset? downloadQueued = null)
@@ -463,14 +469,35 @@ public class DownloadData(DataContext dataContext, ILogger<DownloadData>? logger
         dbDownload.Path = mirrors[0];
         dbDownload.Mirrors = mirrors.Length > 1 ? String.Join('\n', mirrors.Skip(1)) : null;
         dbDownload.FileName = null;
+        dbDownload.Size = null;
         dbDownload.RemoteId = null;
         dbDownload.TorBoxWebDownloadId = null;
 
         await dataContext.SaveChangesAsync();
 
         await Reset(downloadId);
+        await UpdateTotalSize(dbDownload.TorrentId);
 
         return mirrors[0];
+    }
+
+    /// <summary>
+    ///     Direct downloads have no provider torrent to report a size: the item's size is that of its downloads known so far.
+    /// </summary>
+    private async Task UpdateTotalSize(Guid torrentId)
+    {
+        var torrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrentId);
+
+        if (torrent?.Type != DownloadType.Ddl)
+        {
+            return;
+        }
+
+        var total = await dataContext.Downloads.Where(m => m.TorrentId == torrentId).SumAsync(m => m.Size);
+
+        torrent.RdSize = total > 0 ? total : null;
+
+        await dataContext.SaveChangesAsync();
     }
 
     private static String[] SplitMirrors(String? mirrors)

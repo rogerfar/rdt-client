@@ -857,6 +857,24 @@ public class AllDebridDebridClientTest
         return (torrents, downloads, download);
     }
 
+    [Theory]
+    [InlineData(1234, 1234L)]
+    [InlineData(0, null)]
+    public async Task UnrestrictLink_Ddl_ReturnsSizeWhenReported(Int64 reported, Int64? expected)
+    {
+        var mocks = ProtectorMocks(FirstLink);
+        var (torrents, _, download) = CreateTorrents(mocks, DownloadType.Ddl);
+
+        mocks.AllDebridClientMock.Setup(c => c.Links.DownloadLinkAsync(It.IsAny<String>(), It.IsAny<String>(), It.IsAny<CancellationToken>()))
+             .ReturnsAsync(new DownloadLink
+             {
+                 Link = "https://cdn.alldebrid.com/dl/movie.mkv",
+                 Filesize = reported
+             });
+
+        Assert.Equal(expected, (await torrents.UnrestrictLink(download.DownloadId)).Size);
+    }
+
     [Fact]
     public async Task UnrestrictLink_ProtectedLinkWithOneFile_UnlocksTheResolvedLinkWithoutSavingIt()
     {

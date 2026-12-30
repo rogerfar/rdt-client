@@ -365,13 +365,30 @@ public class TorBoxDebridClientTest
     {
         var web = new Mock<IWebDownloadsApi>(MockBehavior.Strict);
         web.Setup(m => m.GetIdInfoAsync(42, true, 1000, default))
-           .ReturnsAsync(new WebDownloadInfoResult { Name = "release", DownloadPresent = true, Files = [new(), new()] });
+           .ReturnsAsync(new WebDownloadInfoResult { Name = "release", Size = 3000, DownloadPresent = true, Files = [new() { Size = 1000 }, new() { Size = 2000 }] });
         web.Setup(m => m.RequestDownloadAsync(42, 0, true, null, false, false, default))
            .ReturnsAsync(new Response<String> { Data = "https://cdn.example.com/archive" });
 
         var ready = await CreateWebClient(web).GetWebDownloadLink(42);
 
         Assert.Equal("release.zip", ready?.FileName);
+        Assert.Equal(3000, ready?.Size);
+    }
+
+    [Theory]
+    [InlineData(1234, 1234L)]
+    [InlineData(0, null)]
+    public async Task GetWebDownloadLink_OneFile_ReturnsItsSizeWhenReported(Int64 reported, Int64? expected)
+    {
+        var web = new Mock<IWebDownloadsApi>(MockBehavior.Strict);
+        web.Setup(m => m.GetIdInfoAsync(42, true, 1000, default))
+           .ReturnsAsync(new WebDownloadInfoResult { Size = 9999, DownloadPresent = true, Files = [new() { Id = 7, Size = reported }] });
+        web.Setup(m => m.RequestDownloadAsync(42, 7, false, null, false, false, default))
+           .ReturnsAsync(new Response<String> { Data = "https://cdn.example.com/token" });
+
+        var ready = await CreateWebClient(web).GetWebDownloadLink(42);
+
+        Assert.Equal(expected, ready?.Size);
     }
 
     [Theory]
@@ -440,8 +457,10 @@ public class TorBoxDebridClientTest
         web.VerifyAll();
     }
 
-    [Fact]
-    public async Task Tick_UnnamedPastedLink_DownloadsIntoAFolderNamedAfterTheFile()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Movie.2026.mkv")]
+    public async Task Tick_UnnamedPastedLink_DownloadsIntoAFolderNamedAfterTheFile(String? knownFileName)
     {
         var downloadPath = Directory.CreateTempSubdirectory("rdtc-ddl-name").FullName;
         _settings.Current.Provider.Provider = Provider.TorBox;
@@ -449,7 +468,13 @@ public class TorBoxDebridClientTest
         await using var context = new DataContext(new DbContextOptionsBuilder<DataContext>().UseSqlite("DataSource=:memory:").Options);
         await context.Database.OpenConnectionAsync();
         await context.Database.EnsureCreatedAsync();
-        var download = new Download { Path = "https://dl-protect.link/abc123", TorBoxWebDownloadId = 42, DownloadQueued = DateTimeOffset.UtcNow.AddMinutes(-1) };
+        var download = new Download
+        {
+            Path = "https://dl-protect.link/abc123",
+            FileName = knownFileName,
+            TorBoxWebDownloadId = 42,
+            DownloadQueued = DateTimeOffset.UtcNow.AddMinutes(-1)
+        };
         context.Torrents.Add(new()
         {
             Hash = "hash",
@@ -465,7 +490,7 @@ public class TorBoxDebridClientTest
 
         var web = new Mock<IWebDownloadsApi>();
         web.Setup(m => m.GetIdInfoAsync(42, true, 1000, default))
-           .ReturnsAsync(new WebDownloadInfoResult { DownloadPresent = true, Files = [new() { Id = 7, ShortName = "Movie.2026.mkv" }] });
+           .ReturnsAsync(new WebDownloadInfoResult { DownloadPresent = true, Files = [new() { Id = 7, ShortName = "Movie.2026.mkv", Size = 1234 }] });
         web.Setup(m => m.RequestDownloadAsync(42, 7, false, null, false, false, default))
            .ReturnsAsync(new Response<String> { Success = true, Data = "http://127.0.0.1:1/Movie.2026.mkv" });
 
@@ -481,6 +506,8 @@ public class TorBoxDebridClientTest
             await runner.Tick();
 
             Assert.Equal("Movie.2026", (await context.Torrents.AsNoTracking().SingleAsync()).RdName);
+            Assert.Equal(1234, (await context.Torrents.AsNoTracking().SingleAsync()).RdSize);
+            Assert.Equal(1234, (await context.Downloads.AsNoTracking().SingleAsync()).Size);
             Assert.True(state.ActiveDownloadClients.ContainsKey(download.DownloadId));
             Assert.True(Directory.Exists(Path.Combine(downloadPath, "Movie.2026")));
             Assert.False(Directory.Exists(Path.Combine(downloadPath, "dl-protect")));

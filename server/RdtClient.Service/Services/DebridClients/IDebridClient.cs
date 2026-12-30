@@ -28,12 +28,12 @@ public interface IDebridClient
     Task<String> Unrestrict(Torrent torrent, String link);
 
     /// <summary>
-    ///     Like <see cref="Unrestrict" />, plus the file name when the provider reports one. Direct downloads need it when
-    ///     neither the unrestricted nor the hoster link carries a name.
+    ///     Like <see cref="Unrestrict" />, plus the file name and size when the provider reports them. Direct downloads need
+    ///     the name when neither the unrestricted nor the hoster link carries one.
     /// </summary>
-    async Task<(String Link, String? FileName)> UnrestrictWithFileName(Torrent torrent, String link)
+    async Task<(String Link, String? FileName, Int64? Size)> UnrestrictWithFileName(Torrent torrent, String link)
     {
-        return (await Unrestrict(torrent, link), null);
+        return (await Unrestrict(torrent, link), null, null);
     }
 
     /// <summary>

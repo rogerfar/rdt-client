@@ -143,6 +143,11 @@ public class RealDebridDebridClient(ILogger<RealDebridDebridClient> logger, IHtt
 
     public async Task<String> Unrestrict(Data.Models.Data.Torrent torrent, String link)
     {
+        return (await UnrestrictWithFileName(torrent, link)).Link;
+    }
+
+    public async Task<(String Link, String? FileName, Int64? Size)> UnrestrictWithFileName(Data.Models.Data.Torrent torrent, String link)
+    {
         var result = await GetClient().Unrestrict.LinkAsync(link);
 
         if (result.Download == null)
@@ -150,7 +155,8 @@ public class RealDebridDebridClient(ILogger<RealDebridDebridClient> logger, IHtt
             throw new($"Unrestrict returned an invalid download");
         }
 
-        return result.Download;
+        // The file name stays unreported: direct downloads take it from the links.
+        return (result.Download, null, result.Filesize > 0 ? result.Filesize : null);
     }
 
     public async Task<IList<DirectDownloadPart>?> ResolveLink(String link)
