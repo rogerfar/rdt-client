@@ -589,6 +589,8 @@ public class TorrentRunner(
 
                                 download.FileName = fileName;
                             }
+
+                            await torrents.UseFileNameAsReleaseName(torrent, download);
                         }
                     }
                     catch (RateLimitException ex) when (torrent.Type == DownloadType.Ddl)

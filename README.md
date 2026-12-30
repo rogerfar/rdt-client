@@ -327,6 +327,8 @@ Link protectors (dl-protect, …) that AllDebrid lists as supported, and links t
 
 Several files behind one link become several downloads. The host preference below cannot see which host is behind a protected link, so paste the protected links of one host only.
 
+Without a name, such an item is first listed under the host of the link, then renamed after its first file once the debrid provider reports the file name.
+
 ##### Which links are downloaded
 
 Posts usually list the same release on several hosts, sometimes packaged differently (one file on one host, split `.partN.rar` archives on another). RdtClient downloads from a single host:

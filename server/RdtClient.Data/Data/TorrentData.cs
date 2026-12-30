@@ -182,6 +182,20 @@ public class TorrentData(DataContext dataContext, ILogger<TorrentData>? logger =
         await dataContext.SaveChangesAsync();
     }
 
+    public async Task UpdateRdName(Guid torrentId, String name)
+    {
+        var dbTorrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrentId);
+
+        if (dbTorrent == null)
+        {
+            return;
+        }
+
+        dbTorrent.RdName = name;
+
+        await dataContext.SaveChangesAsync();
+    }
+
     public async Task UpdateHash(Torrent torrent, String hash)
     {
         var dbTorrent = await dataContext.Torrents.FirstOrDefaultAsync(m => m.TorrentId == torrent.TorrentId);

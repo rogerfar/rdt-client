@@ -301,11 +301,30 @@ public static partial class DirectDownloadHelper
     {
         var name = HtmlSuffixRegex().Replace(HttpUtility.UrlDecode(new Uri(link).Segments.Last()).Trim('/'), "");
 
-        if (!name.Contains('.'))
-        {
-            return HostOf(link);
-        }
+        return name.Contains('.') ? StripFileSuffixes(name) : HostOf(link);
+    }
 
+    /// <summary>
+    ///     A release name for a downloaded file, stripped like <see cref="ReleaseName" />. Returns null when nothing usable as
+    ///     a folder name is left.
+    /// </summary>
+    public static String? ReleaseNameFromFile(String fileName)
+    {
+        var name = StripFileSuffixes(HtmlSuffixRegex().Replace(fileName, ""));
+
+        return String.IsNullOrEmpty(name.Trim('.', ' ')) ? null : name;
+    }
+
+    /// <summary>
+    ///     True when the name is the host name of one of the links, which is what <see cref="ReleaseName" /> falls back to.
+    /// </summary>
+    public static Boolean IsHostName(String name, String linksText)
+    {
+        return ExtractLinks(linksText).Any(link => HostOf(link) == name);
+    }
+
+    private static String StripFileSuffixes(String name)
+    {
         var part = RarPartRegex().Match(name);
 
         name = part.Success ? name[..part.Index] : Path.GetFileNameWithoutExtension(name);

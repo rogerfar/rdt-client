@@ -457,6 +457,58 @@ public class Torrents(
         return fileName;
     }
 
+    /// <summary>
+    ///     Pasted links without a name are listed under the host name when no link names a file. Once the debrid service
+    ///     reports the file name, the item takes it, as long as no download has started in the old folder.
+    /// </summary>
+    public virtual async Task UseFileNameAsReleaseName(Torrent torrent, Download download)
+    {
+        if (torrent is not { Type: DownloadType.Ddl, IsFile: true } || download.FileName == null)
+        {
+            return;
+        }
+
+        // The stand-in name UseLinkFileName makes up when no source names the file.
+        if (download.FileName.EndsWith($"-{download.DownloadId:N}", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            var name = DirectDownloadHelper.ReleaseNameFromFile(download.FileName);
+            var current = await torrentData.GetById(torrent.TorrentId);
+
+            if (name == null || current?.RdName == null || current.RdName == name || current.Downloads.Any(m => m.DownloadStarted != null))
+            {
+                return;
+            }
+
+            var payloadContent = await GetPayloadContent(current);
+
+            if (payloadContent == null || !DirectDownloadHelper.IsHostName(current.RdName, Encoding.UTF8.GetString(Convert.FromBase64String(payloadContent))))
+            {
+                return;
+            }
+
+            await torrentData.UpdateRdName(torrent.TorrentId, name);
+
+            torrent.RdName = name;
+
+            if (download.Torrent != null)
+            {
+                download.Torrent.RdName = name;
+            }
+
+            Log($"Renamed direct download from {current.RdName} to {name}", download, torrent);
+        }
+        catch (Exception ex)
+        {
+            // The name is cosmetic, the download carries on under the old one.
+            logger.LogWarning(ex, "Could not rename the direct download after {fileName}: {Message}", download.FileName, ex.Message);
+        }
+    }
+
     public virtual async Task<Torrent> AddMagnetToDebridQueue(String magnetLink, Torrent torrent)
     {
         var enriched = await enricher.EnrichMagnetLink(magnetLink);
