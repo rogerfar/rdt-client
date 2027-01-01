@@ -352,15 +352,9 @@ public class TorBoxDebridClient(
 
             var rdTorrent = torrentClientTorrent ?? await GetInfo(torrent.RdId, torrent.Type) ?? throw new($"Resource not found");
 
-            if (!String.IsNullOrWhiteSpace(rdTorrent.Filename))
-            {
-                torrent.RdName = rdTorrent.Filename;
-            }
+            ProviderNameHelper.Apply(torrent, rdTorrent.Filename);
 
-            if (!String.IsNullOrWhiteSpace(rdTorrent.OriginalFilename))
-            {
-                torrent.RdName = rdTorrent.OriginalFilename;
-            }
+            ProviderNameHelper.Apply(torrent, rdTorrent.OriginalFilename);
 
             if (rdTorrent.Bytes > 0)
             {

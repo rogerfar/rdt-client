@@ -93,10 +93,7 @@ public class PremiumizeDebridClient(
 
             torrentClientTorrent ??= await GetInfo(torrent.RdId);
 
-            if (!String.IsNullOrWhiteSpace(torrentClientTorrent.Filename))
-            {
-                torrent.RdName = torrentClientTorrent.Filename;
-            }
+            ProviderNameHelper.Apply(torrent, torrentClientTorrent.Filename);
 
             if (torrentClientTorrent.Bytes > 0)
             {

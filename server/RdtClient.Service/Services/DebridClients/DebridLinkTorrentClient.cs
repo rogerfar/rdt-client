@@ -172,15 +172,9 @@ public class DebridLinkClient(ILogger<DebridLinkClient> logger, IHttpClientFacto
 
             var rdTorrent = await GetInfo(torrent.RdId) ?? throw new($"Resource not found");
 
-            if (!String.IsNullOrWhiteSpace(rdTorrent.Filename))
-            {
-                torrent.RdName = rdTorrent.Filename;
-            }
+            ProviderNameHelper.Apply(torrent, rdTorrent.Filename);
 
-            if (!String.IsNullOrWhiteSpace(rdTorrent.OriginalFilename))
-            {
-                torrent.RdName = rdTorrent.OriginalFilename;
-            }
+            ProviderNameHelper.Apply(torrent, rdTorrent.OriginalFilename);
 
             if (rdTorrent.Bytes > 0)
             {

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- New provider setting "Keep original torrent name". When enabled, a torrent keeps the name it was added with (the magnet link or torrent file name) instead of being renamed to the name the provider reports. This fixes Sonarr and Radarr losing the release group on import with providers such as Premiumize that name a single-file torrent after the file inside it.
+
 ## [2.0.150] - 2026-12-28
 ### Added
 - Direct downloads from file hosts through Debrid-Link, using the existing provider API key. Submit individual file links; folder links are not supported.
